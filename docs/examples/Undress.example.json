@@ -1,0 +1,39 @@
+{
+  // Open Mesh Replacer 0.3.7 example: undress at home. Example only, never loaded from Examples/.
+  // Only "undress", "delays" and the two "undress" keys on components are needed for this; the rest is an
+  // ordinary definition. To use it, copy those parts into your own file.
+  "omrVersion": 1,
+  "name": "Undress example",
+  "requires": ["Blackthorn.esp"],
+  "armors": [ { "form": { "pluginName": "Blackthorn.esp", "formID": "81A" } } ],
+
+  "layers": [
+    { "id": "leather", "name": "Leather", "order": 1,
+      "rules": [ { "comment": "off at home", "conditions": [ { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypePlayerHouse" } } ] } ] }
+  ],
+
+  "components": [
+    { "id": "hood",    "layer": "leather", "shapes": ["hood*"] },                        // guessed: head
+    { "id": "gloves",  "layer": "leather", "shapes": ["gloves*"] },                      // guessed: hands
+    { "id": "boots",   "layer": "leather", "shapes": ["boots*"] },                       // guessed: feet
+    { "id": "corset",  "layer": "leather", "shapes": ["corset*"] },                      // guessed: top; dropped as a frozen copy
+    { "id": "cape",    "layer": "leather", "shapes": ["cape*"], "undress": "top",
+      "groundModel": "Armor\\Blackthorn\\CapeGND.nif" },                                // dropped as this NIF (0.3.7)
+    { "id": "cloth01", "layer": "leather", "shapes": ["cloth01"], "undress": "bottom" },  // name gives no hint: written
+    { "id": "belt",    "layer": "leather", "shapes": ["belt*"], "undress": false }       // just fades, no step
+  ],
+
+  // wait 5 s after entering your house ...
+  "delays": [
+    { "seconds": 5, "when": "hide",
+      "conditions": [ { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypePlayerHouse" } } ] }
+  ],
+
+  // ... then take the pieces off one part after another: hood, gloves, boots, corset, cloth
+  "undress": {
+    "conditions": [ { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypePlayerHouse" } } ],
+    "steps": {
+      "top": { "take": 1.4, "drop": 1.8, "duration": 3.0 }   // drop: when the hands let go (0.3.7)
+    }
+  }
+}

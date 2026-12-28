@@ -1,0 +1,51 @@
+// OMR 0.4.5: a behaviour rule file for other actors (docs/npcs.md).
+// Copy to Data/SKSE/Plugins/OpenMeshReplacer/Actors/ under any name ending in .json (bActors = 1 in OpenMeshReplacer.ini,
+// [Actors], is the default). Read at game start and by "Read files again" on the menu's Actors page.
+// Armour definitions need no rule file to act on NPCs: they act on everyone who wears the armour. A rule file is for
+// behaviour beyond that, for a group of actors ("target").
+//
+// "target":   who. "scope": "followers" (your teammates), "npcs" (everyone but you), "all"; "conditions": OMR's
+//             ordinary conditions, evaluated on that actor.
+// "category": a word of your choice ("follower", "appearance", ...). Whole categories can be switched off with
+//             sActorCategoriesOff in the INI. No other effect.
+// "priority": between rule files, the higher wins when two disagree about the same piece.
+// "rules":    each is when -> do. While every condition in "when" is true (for "delay" seconds first), the rule asks
+//             for what "do" says. When it stops being true the rule stops asking and the actor looks as before.
+//             "PLAYER" runs its conditions on you, so a follower can follow your state.
+// "do":       "hide" / "show" whole worn pieces; a piece is chosen when any of these fits: "slots" (30..61), "keywords" (of the armour), "forms"
+//             (armours), "parts" ("head", "hands", "feet", "top", "bottom") or "all": true;
+//             "layers" / "components" of an armour definition (set: id -> true shown / false hidden).
+// Everything is visual and happens at once in this version; nothing is unequipped.
+{
+  "name": "Followers match me in town",
+  "category": "follower",
+  "priority": 10,
+  "target": { "scope": "followers" },
+  "rules": [
+    {
+      "id": "town",
+      "when": [
+        { "condition": "PLAYER", "Conditions": [
+          { "condition": "OR", "Conditions": [
+            { "condition": "LocationTreeHasKeyword", "Keyword": { "editorID": "LocTypeCity" } },
+            { "condition": "LocationTreeHasKeyword", "Keyword": { "editorID": "LocTypeTown" } } ] },
+          { "condition": "IsInCombat", "negated": true } ] },
+        { "condition": "IsInCombat", "negated": true }
+      ],
+      "delay": { "seconds": 3 },
+      "do": [
+        { "action": "hide", "pieces": { "parts": [ "head" ], "keywords": [ "ArmorHelmet", "ArmorShield" ] } }
+      ]
+    },
+    {
+      "id": "sheathed-with-me",
+      "when": [
+        { "condition": "PLAYER", "Conditions": [ { "condition": "IsWeaponDrawn", "negated": true } ] },
+        { "condition": "IsInCombat", "negated": true }
+      ],
+      "do": [
+        { "action": "layers", "definition": "BlackthornDynamic.json", "set": { "plates": false } }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  // Open Mesh Replacer 0.4.2 TEST: bend a GR Inari SMP tail to the right. Example only, never loaded from Examples/.
+  // Copy it to Data/SKSE/Plugins/OpenMeshReplacer/ to try it (one tail: "Inari 1 Tail - Hair Color with Tip Glow (Black)").
+  // Nothing on disk changes: no NIF, no physics XML, no BodySlide file. Needs Faster HDT-SMP for the physics rebuild
+  // (without it the tail is only posed). Off while TailBender.dll is loaded.
+  "omrVersion": 1,
+  "name": "Inari tail - bent right (test)",
+  "requires": ["[Tec] GR Inari EarsTails SMP.esp"],
+  "armors": [ { "form": { "pluginName": "[Tec] GR Inari EarsTails SMP.esp", "formID": "81B" },
+                "comment": "00_InariTailHairTipBlackGlow, foxtail\\Glow\\tailHDThair_tip_1_Black_Glow.nif" } ],
+
+  "components": [
+    {
+      "id": "tail",
+      "shapes": ["Sippo", "Tip"],
+      // "bonePose": turns the bone chains the tail's shapes are skinned to, while this component is shown.
+      //   chain     bones whose name contains this (Faster HDT-SMP's "hdtSSEPhysics_AutoRename_Armor_..." prefix is ignored)
+      //   side, up  degrees: + = the character's right / up, spread over the first "bones" bones of every chain
+      //   only      optional: chain roots to bend (by bone name), e.g. ["HDT TailBone001"]; empty or left out = all chains
+      //   perBone   optional: a bone's own extra angles, e.g. { "HDT TailBone003": { "side": 15, "up": -10 } }
+      //   axes      optional: the turn axes in the frame of the node the chains hang on; default = GR Inari's
+      //   priority  optional: when several shown components of one piece have a pose, the highest wins
+      "bonePose": { "chain": "HDT TailBone", "side": 30, "up": 0, "bones": 4 }
+    }
+  ]
+}

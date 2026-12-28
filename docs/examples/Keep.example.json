@@ -1,0 +1,74 @@
+// OMR keep file (after 0.5.1): what undressing never takes off. Every key, with comments.
+// Copy to Data/SKSE/Plugins/OpenMeshReplacer/Keep/ under any name ending in .json. Read at game start and by
+// "Read files again". All files in the folder count together: an item stays on when ANY file names it.
+//
+// It counts when someone undresses into a basket (you and NPCs) or by the script functions.
+// It wins over every "take". It does not change an armour definition's rules (nor an "undress" sequence, which only
+// animates what the rules hide), and your own "Always hide" in the menu still wins.
+//
+// "name":      shown in the log and the menu. Missing: the file's name.
+// "appliesTo": "all" (also when missing), "player" or "npcs": whose undressing this file counts for.
+// "keep":      the lists. Each is optional. An item stays on when ONE entry of ONE list names it.
+//
+// The plugin and item names below are made up, except where a comment says otherwise.
+{
+  "name": "Example: every key",
+  "appliesTo": "all",
+  "keep": {
+
+    // An item with one of these keywords. An editor ID, or a form. A keyword your game does not have is skipped.
+    // Keywords given by Keyword Item Distributor count.
+    "keywords": [
+      "SexLabNoStrip",                                      // real: the common "never strip" tag
+      "WearHair",                                           // real: Sleep Tight's fixes, for wigs
+      { "pluginName": "MyKeywords.esp", "formID": "800" }   // a keyword by form
+    ],
+
+    // Exactly this armour.
+    "forms": [
+      { "pluginName": "MyPiercings.esp", "formID": "801" },
+      { "pluginName": "MyPiercings.esp", "formID": "802" }
+    ],
+
+    // Every armour whose record comes from this plugin. A plugin you do not have is skipped.
+    "plugins": [
+      "KS Wigs.esp",                                        // real: a wig pack
+      "MyEarsAndTails.esp"
+    ],
+
+    // An item that fills ONE of these body slots (30 to 61). One shared slot is enough, so 31 would keep every
+    // helmet and hood. 35 = amulet, 36 = ring, 61 = FX01 (effect items).
+    "slots": [ 35, 36, 61 ],
+
+    // An item or component whose undress part is listed: "head", "hands", "feet", "top", "bottom", or a part an
+    // armour names itself. This line: nothing on the head ever comes off.
+    "parts": [ "head" ],
+
+    // Armour with an OMR definition only: components in a layer of this id, in any armour that has one.
+    "layers": [ "lace", "underwear" ],
+
+    // Armour with an OMR definition only: components of this id.
+    "components": [ "choker", "garter" ]
+  }
+}
+
+// -- Smaller files, one idea each (each would be its own file) ---------------------------------------------------
+//
+// Only for you, by keyword:
+//   { "name": "My tags", "appliesTo": "player", "keep": { "keywords": [ "SexLabNoStrip" ] } }
+//
+// NPCs keep their jewellery, you do not:
+//   { "name": "NPC jewellery", "appliesTo": "npcs", "keep": { "slots": [ 35, 36 ] } }
+//
+// One item, nothing else:
+//   { "keep": { "forms": [ { "pluginName": "MyPiercings.esp", "formID": "801" } ] } }
+//
+// A whole mod:
+//   { "keep": { "plugins": [ "MyEarsAndTails.esp" ] } }
+//
+// The lace of every armour that has such a layer, and whatever is on the head:
+//   { "keep": { "layers": [ "lace" ], "parts": [ "head" ] } }
+//
+// An armour mod's own file, shipped with the mod (one item by form, one component by id):
+//   { "name": "Blackthorn", "keep": { "forms": [ { "pluginName": "Blackthorn.esp", "formID": "A12" } ],
+//                                     "components": [ "choker" ] } }

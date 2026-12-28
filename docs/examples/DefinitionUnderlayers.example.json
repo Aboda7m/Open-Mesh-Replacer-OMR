@@ -1,0 +1,29 @@
+// OMR 0.4.5: a mesh from another armour as part of an armour definition (docs/npcs.md).
+// This is not a whole definition: it shows the one key to add to a definition file of yours, at the top level, next
+// to "armors", "layers" and "components". Not read from the Examples folder.
+//
+// "underlayers": meshes that are not in the armour's own NIF. Everyone the definition acts on wears them while an
+//                armour of the definition is drawn on them: you, and every NPC in that armour. Each wearer gets its
+//                own copy, with the weights of its own body.
+//   "nif":        the NIF, relative to Data\meshes (the Underlayers page of the menu shows the path of any armour's NIF).
+//   "shapes":     the names of the shapes in it to wear.
+//   "layer":      optional, a layer id of this definition: worn only while that layer is drawn. Hide the layer (a
+//                 rule, your choice in the menu, a choice for one NPC) and the mesh goes with it.
+//   "weights":    "body" (default): it moves as the skin under it moves. "authored": the NIF's own weights.
+//   "conditions": optional, OMR's conditions, on the wearer: [ { "condition": "IsFemale" } ] keeps it off men.
+//   "enabled":    false keeps the entry and wears nothing.
+// The entries of Data/SKSE/Plugins/OpenMeshReplacer/Underlayers/*.json (the menu's Underlayers page) are unchanged:
+// those are yours alone and are not tied to an armour.
+{
+  "name": "Stormcloak Chainmail Cuirass",
+  "armors": [ { "form": { "pluginName": "StormcloakWarmaidenArmor.esp", "formID": "D74" } } ],
+  "underlayers": [
+    {
+      "id": "lace",
+      "nif": "BlackthornArmorDynamic\\armor_1.nif",
+      "shapes": [ "lace_suit", "lace_stockings" ],
+      "layer": "layer1",
+      "conditions": [ { "condition": "IsFemale" } ]
+    }
+  ]
+}

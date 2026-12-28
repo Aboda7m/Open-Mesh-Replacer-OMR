@@ -1,0 +1,25 @@
+{
+  // Open Mesh Replacer 0.4.2 TEST: Data/SKSE/Plugins/OpenMeshReplacer/User/Tails.json, written by the menu's Body page.
+  // You do not need to write it by hand; this shows what the page saves. Keys:
+  //   "armor:<plugin>|<form ID>"         a worn tail (or the race's skin)
+  //   "headPart:<shape>+<shape>"         a tail picked in RaceMenu (its head parts' shape names)
+  "omrTails": 1,
+  // bones whose name contains one of these are tail chains (default "HDT TailBone", GR Inari)
+  "chains": ["HDT TailBone"],
+  "tails": {
+    // direction: degrees on the first bone (+ = the character's right / up). Its base stays on the body.
+    // curl:      degrees spread evenly over the other bones.
+    // hold:      how many bones, from the base, are held in the pose (they do not swing; needs Faster HDT-SMP 4.1).
+    //            The others swing around the shape: worn tails get their physics built again for that, RaceMenu
+    //            tails too (by building all of the character's physics again).
+    "headPart:Sippo_1Hair+Tip_1HairTip": { "side": 30, "up": 0, "curl": { "side": 0, "up": 40 }, "hold": 1 },
+    "armor:[Tec] GR Inari EarsTails SMP.esp|81C": {
+      "side": -20, "up": 10, "curl": { "side": 60, "up": 0 }, "hold": 4,
+      // optional: single bones' own angles, added to the above
+      "perBone": { "HDT TailBone003": { "side": 10, "up": 0 } },
+      // optional: the turn axes in the frame of the node the tail hangs on (default: up = (-1, 0, 0), side worked out
+      // from the tail's own direction)
+      "axes": { "side": [0, 0.894427, 0.447214], "up": [-1, 0, 0] }
+    }
+  }
+}

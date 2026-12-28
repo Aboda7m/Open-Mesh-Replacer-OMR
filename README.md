@@ -1,0 +1,68 @@
+# Open Mesh Replacer (OMR)
+
+An SKSE plugin for Skyrim Special Edition that splits an armor into **layers** and **components** and shows, hides or swaps
+them while you play, from a JSON file. Rules use **conditions** in the same format as Open Animation Replacer: weapon drawn,
+sneaking, in a city, at home, a keyword, any vanilla condition function.
+
+The armor stays equipped the whole time, so armor rating, enchantments and perks keep working. Armor authors need no plugin
+and no script of their own, and anyone can write the JSON for an existing armor.
+
+**Download:** [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/203962)
+
+## What it does
+
+- Layers, components and rules, with fades, delays and conjuration-style transitions
+- Texture sets and SMP physics files per component
+- The skin, head and hair under hidden pieces are shown again
+- Undressing piece by piece, on the floor or into a basket, and dressing again
+- Works on NPCs who wear the same armor
+- Underlayers: a mesh from another mod worn under what you have on, without an equipment slot
+- An optional in-game menu for [PrismaUI](docs/user-guide.md#the-menu-needs-prismaui), with an editor for definitions
+- An API for other SKSE plugins ([src/OMR_API.h](src/OMR_API.h)) and a Papyrus script ([papyrus/OMR.psc](papyrus/OMR.psc))
+
+Some of these are experimental or off by default; the guide says which.
+
+## Requirements
+
+- Skyrim SE/AE 1.6.x (tested on 1.6.1170). The same DLL covers 1.5.97, untested. No VR.
+- SKSE64 and Address Library for SKSE Plugins
+- Optional: PrismaUI (menu), Faster HDT-SMP (physics files), Pandora (undress animations)
+
+This source builds the DLL for 1.5.97 and 1.6.
+
+## Build
+
+Windows, [xmake](https://xmake.io) 3.0.1 or newer, Visual Studio 2022 (or its Build Tools) with C++:
+
+```bat
+build.bat
+```
+
+It downloads the pinned CommonLibSSE-NG once, builds, and puts a folder ready for a mod manager into `dist\OpenMeshReplacer`.
+Details: [docs/building.md](docs/building.md).
+
+## Documentation
+
+| | |
+|---|---|
+| [User and author guide](docs/user-guide.md) | installing, the definition format, conditions, the menu, INI settings, troubleshooting |
+| [NPCs](docs/npcs.md) | definitions on NPCs, rule files, managing one NPC, baskets, scripts |
+| [Underlayers](docs/underlayers.md) | configuration, when they are worn, the overlap report |
+| [Examples](docs/examples) | commented JSON files to copy from |
+| [Building](docs/building.md) | what the build needs and does |
+| [Architecture](docs/architecture.md) | how the source is laid out and how it works |
+| [Changelog](CHANGELOG.md) | |
+
+## Contributing
+
+Bug reports, suggestions and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Copyright (C) 2026 Aboda7m
+
+Open Mesh Replacer is licensed under the GNU General Public License, version 3 or (at your option) any later version
+(GPL-3.0-or-later). The full text is in [LICENSE](LICENSE). Third-party parts are listed in [THIRD-PARTY.md](THIRD-PARTY.md).
+
+If you build on this project, a link back to it is appreciated. Please give a fork its own name, so users can tell it apart from
+the official Open Mesh Replacer.

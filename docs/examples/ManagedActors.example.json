@@ -1,0 +1,34 @@
+// OMR 0.4.5: the actors you manage by hand (docs/npcs.md). The menu writes this file itself:
+// Actors page > Who is near > Manage, then the choices under the actor. You only need to edit it by hand for an
+// actor's own "rules". Its place and name are fixed: Data/SKSE/Plugins/OpenMeshReplacer/User/Actors.json
+// (this example is not read from the Examples folder). After editing: "Read files again" on the Actors page.
+//
+// "ref":        the reference (console: click the NPC, RefID), as plugin + id without the load-order digits.
+//               An NPC whose id begins with FF was made by the game at run time: it can be managed from the menu
+//               until the game closes, and is never written here.
+// "name":       for you; not used to find the actor.
+// "parts":      whole worn pieces by part ("head", "hands", "feet", "top", "bottom"): false hidden, true shown.
+// "layers":     a layer of an armour definition, for this actor: { "<definition file>": { "<layer id>": false } }.
+// "components": one component, the same way. A component choice wins over its layer's.
+//               A choice wins over every rule, basket and definition. What is not written is left to them.
+// "rules":      rules for this actor alone, as in Actors/*.json but without "target". They win over every rule file.
+{
+  "omrVersion": 1,
+  "managed": [
+    {
+      "ref": { "pluginName": "Skyrim.esm", "formID": "1A69A" },
+      "name": "Ysolda",
+      "parts": { "head": false },
+      "layers": { "stormcloak-chainmail-cuirass.json": { "layer2": false } },
+      "components": { "stormcloak-chainmail-cuirass.json": { "cloak": true } },
+      "rules": [
+        {
+          "id": "boots-off-indoors",
+          "when": [ { "condition": "IsInInterior" }, { "condition": "IsInCombat", "negated": true } ],
+          "delay": { "seconds": 2 },
+          "do": [ { "action": "hide", "pieces": { "parts": [ "feet" ] } } ]
+        }
+      ]
+    }
+  ]
+}

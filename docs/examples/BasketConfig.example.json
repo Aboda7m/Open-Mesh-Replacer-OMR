@@ -1,0 +1,40 @@
+// OMR 0.4.5: a basket config (docs/npcs.md). This is NOT the "basket" block of an armour definition
+// (docs/examples/Basket.example.json): that one says what an armour lets the player's basket take.
+// Copy to Data/SKSE/Plugins/OpenMeshReplacer/Baskets/ under any name ending in .json. Read at game start.
+//
+// 0.5.1: the menu makes and edits these files (Baskets > New JSON), and it works for you as well as for NPCs.
+//
+// A config is reusable: it says how a basket undresses whoever uses it. Which config one anchored basket uses, its
+// name and its owner are your choice for that basket in that save (menu: Baskets) and live in the co-save.
+//
+// "undressMode": "visual" (also when missing): the pieces are hidden, the actor still wears them. "real" (0.5.3): your items are also unequipped; NPCs are undressed visually either way.
+//                "real": read and shown, but this version unequips nothing: it acts as visual and says so in the log.
+// "access":      "anyone" (default): any actor that activates the basket uses it. "owner": only its owner.
+// "take":        what comes off. Missing: everything. Any of:
+//                "layers":     layer ids of armour definitions ("plate")
+//                "components": component ids of armour definitions ("pauldrons")
+//                "parts":      "head", "hands", "feet", "top", "bottom", or a part an armour names itself
+//                "slots":      biped slots of the worn item
+//                An item without an armour definition goes as a whole, by part or slot.
+// "keep":        what stays on even when "take" names it (the same keys).
+// "auto":        true (also when missing): baskets you chose nothing for may use it, see "match". false: only the baskets
+//                you pick it for. Files made in the menu say false unless you ask for more.
+// "size":        0.5.1: how big the pieces lie in the basket, times what fits. 1 (also when missing): as it fits. An
+//                armour's own "basketSize" (top level of its definition) or your setting for it in the menu wins.
+// "interrupt":   [ "combat" ] (default): the actor is dressed again when it (or you, for a follower) fights or it
+//                goes down. []: never.
+// "match":       which baskets use this config when you chose none for them: "base" (the basket's base form) and
+//                "conditions" (evaluated on the actor that activates it). Missing: every basket. Highest "priority" first.
+{
+  "id": "bathhouse",
+  "name": "Bathhouse basket",
+  "undressMode": "visual",
+  "access": "anyone",
+  "auto": true,
+  "priority": 0,
+  "size": 1.0,
+  "match": { "base": [ { "pluginName": "Skyrim.esm", "formID": "D955A" } ] },
+  "take": { "parts": [ "head", "hands", "feet", "top", "bottom" ] },
+  "keep": { "slots": [ 35, 36 ] },
+  "interrupt": [ "combat" ]
+}

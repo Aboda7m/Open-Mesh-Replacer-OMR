@@ -1,0 +1,28 @@
+// Underlayers (docs/underlayers.md).
+// Copy to Data/SKSE/Plugins/OpenMeshReplacer/Underlayers/ under any name ending in .json.
+//
+// "sources":     the NIFs, by a name of your choice. "nif" is relative to Data\meshes.
+// "underlayers": what to attach to the player: a source and the names of the shapes in it to show (every other shape of
+//                the NIF stays hidden). "enabled": false leaves an entry out; "id" is the name used in the logs.
+//                "weights": "body" (the default) makes it move as the skin under it moves; "authored" keeps the
+//                weights its mesh came with.
+//                "when": "always" (the default) or "armour": only while an armour piece is drawn on the body, arms or
+//                legs (off with nothing on, and when everything worn is hidden).
+//                "conditions": OMR conditions that must all be true, the same JSON as in an armour definition's rules,
+//                e.g. IsWorn, IsInLocation, IsSneaking, or IsLayerShown (a layer of an OMR definition is drawn).
+//
+// Nothing in here is needed per armour: without "conditions" nothing has to change when the worn armour changes.
+// Edit the file while the game runs: the next press of the report key (Num6) reads it again.
+{
+  "sources": [
+    { "id": "blackthorn", "nif": "BlackthornArmorDynamic\\armor_1.nif" }
+  ],
+  "underlayers": [
+    { "id": "stockings", "source": "blackthorn", "shapes": [ "lace_stockings", "lace_stockings_top" ] },
+    { "id": "suit",      "source": "blackthorn", "shapes": [ "lace_suit" ], "when": "armour",
+      "conditions": [
+        { "condition": "IsLayerShown", "Definition": "stormcloak-chainmail-cuirass.json" },
+        { "condition": "IsSwimming", "negated": true }
+      ] }
+  ]
+}

@@ -1,0 +1,1392 @@
+<!DOCTYPE html>
+<!-- Open Mesh Replacer: the 0.3.8 menu, kept as "classic" in 0.3.9 until the new index.html has been verified in game. -->
+<html>
+<head>
+<meta charset="utf-8">
+<title>Open Mesh Replacer</title>
+<!--
+  Open Mesh Replacer menu (PrismaUI), two pages: Manage, and Create / edit (0.3.8, builds a definition file). One file: Data/PrismaUI/views/OpenMeshReplacer/index.html.
+  Written for the WebKit of PrismaUI: ES5 only, flexbox only (no grid, no flex gap, no CSS variables).
+  Everything is sized in rem; the root font size = resolution scale (screen height / 1080) x the user's zoom.
+  The DOM is rebuilt only when the structure changes (sets, layers, components, rules, expand / search); the live
+  updates four times a second only patch classes, so a click is never lost to a rebuild.
+-->
+<style>
+html{font-size:16px}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:#e6e8ee;font-family:"Segoe UI",Tahoma,Arial,sans-serif;font-size:1rem;line-height:1.4}
+.hidden{display:none !important}
+.grow{flex:1 1 auto;min-width:0}
+.dim{color:#98a0b0}
+.sm{font-size:.82rem}
+
+/* window */
+#win{position:fixed;z-index:20;display:flex;flex-direction:column;overflow:hidden;background:#14161b;border:1px solid #414857;border-radius:.6rem;box-shadow:0 .8rem 2.6rem rgba(0,0,0,.65)}
+.titlebar{display:flex;align-items:center;flex:0 0 auto;height:3.1rem;padding:0 .4rem 0 .9rem;background:#1b1e25;border-bottom:1px solid #2f3440;cursor:move;user-select:none;-webkit-user-select:none}
+.logo{font-weight:700;letter-spacing:.02em;white-space:nowrap;margin-right:1rem}
+.logo:before{content:"";display:inline-block;width:.6rem;height:.6rem;margin:0 .55rem .05rem 0;border-radius:50%;background:#4a9eea;box-shadow:0 0 0 .2rem rgba(74,158,234,.22)}
+.search{flex:0 1 18rem;min-width:6rem;height:2.2rem;margin-right:.6rem;padding:.3rem .7rem;border:1px solid #414857;border-radius:.45rem;background:#0f1115;color:#e6e8ee;font-size:.92rem;font-family:inherit;cursor:text}
+.search:focus{outline:2px solid #4a9eea;border-color:#4a9eea}
+.tb{min-width:2.6rem;height:2.3rem;margin-left:.2rem;padding:0 .6rem;border:1px solid transparent;border-radius:.4rem;background:transparent;color:#c9ced9;font-size:.95rem;font-family:inherit;cursor:pointer}
+.tb:hover{background:#2a2f3a;border-color:#414857;color:#fff}
+.tb.on{background:#22374f;border-color:#35608c;color:#fff}
+.tb.close:hover{background:#b13c3c;border-color:#dc5a5a}
+.zval{display:inline-block;min-width:3.3rem;text-align:center;font-size:.85rem;color:#98a0b0}
+.content{display:flex;flex:1 1 auto;min-height:0}
+
+/* navigation: one entry per definition file */
+.nav{flex:0 0 15rem;background:#1b1e25;border-right:1px solid #2f3440;padding:.6rem .5rem;overflow:auto}
+.navh{margin:.3rem .5rem .5rem;font-size:.7rem;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#6c7486}
+.navb{display:flex;align-items:center;width:100%;text-align:left;margin:0 0 .2rem;padding:.5rem .6rem;min-height:2.8rem;border:1px solid transparent;border-radius:.45rem;background:transparent;color:#c9ced9;font-size:.95rem;font-family:inherit;cursor:pointer}
+.navb:hover{background:#232731;color:#fff}
+.navb.on{background:#22374f;border-color:#35608c;color:#fff}
+.navb .t{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navb .f{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.75rem;color:#7d8596}
+.navtools{display:flex;margin:.6rem .2rem 0}
+.navtools .btn{flex:1 1 auto;margin:0 .2rem;padding:.3rem .5rem;font-size:.82rem}
+
+.pane{flex:1 1 auto;min-width:0;overflow:auto;padding:.9rem 1.1rem 1.4rem}
+.empty{padding:2rem 1rem;text-align:center;color:#98a0b0}
+
+/* a definition = one card */
+.set{margin:0 0 .9rem;border:1px solid #2f3440;border-radius:.55rem;background:#181b21}
+.set.worn{border-color:#35608c}
+.seth{display:flex;flex-wrap:wrap;align-items:center;min-height:3.2rem;padding:.45rem .7rem;cursor:pointer;user-select:none;-webkit-user-select:none}
+.seth .items{flex:1 0 100%;padding:.25rem 0 0 1.4rem}
+.seth .items .pill{margin:0 .4rem .2rem 0}
+.seth:hover{background:#1e222a}
+.seth .name{font-size:1.08rem;font-weight:600;white-space:nowrap}
+.seth .file{margin-left:.6rem;font-size:.78rem;color:#7d8596}
+.chev{display:inline-block;width:1.4rem;text-align:center;color:#98a0b0;transition:transform .12s}
+.open>.seth .chev,.open>.row .chev{transform:rotate(90deg)}
+.pill{display:inline-block;margin-left:.4rem;padding:.05rem .55rem;border-radius:1rem;background:#232731;color:#98a0b0;font-size:.74rem;white-space:nowrap}
+.pill.worn{background:#1c3a27;color:#8fe0a8}
+/* 0.3.9: OMR's management of one definition's armor on / off */
+.mgb{white-space:nowrap;margin-left:.6rem;padding:.2rem .7rem;border:1px solid #2f6b47;border-radius:1rem;background:#1c3a27;color:#8fe0a8;font-size:.8rem;font-family:inherit;cursor:pointer}
+.mgb.off{border-color:#6b5a2f;background:#3a321c;color:#e0c98f}
+.mgnote{margin:0 0 .6rem;padding:.45rem .7rem;border:1px solid #6b5a2f;border-radius:.45rem;background:#2a2518;color:#e0c98f;font-size:.86rem}
+.pill.phys{background:#2a2540;color:#c6b8ff}
+.pill.hair{background:#3a2f1c;color:#f0c987}
+.pill.now{background:#4a3a12;color:#ffd666}
+.pill.hide{background:#3a2022;color:#ffb3b3}
+.pill.show{background:#1c3a27;color:#8fe0a8}
+.pill.tex{background:#1c2f3a;color:#8fd0f0}
+.tsec{margin:.5rem 0 .2rem;font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#8a93a6}
+.tseg{display:flex;flex-wrap:wrap;gap:.3rem;margin:.2rem 0 .4rem}
+.tseg button{height:2.1rem;padding:0 .7rem;border:1px solid #414857;border-radius:.4rem;background:#232731;color:#c9ced9;font-size:.85rem;font-family:inherit;cursor:pointer}
+.tseg button:hover{background:#2c313d;color:#fff}
+.tseg button.sel{background:#2f7fcf;border-color:#4a9eea;color:#fff;font-weight:600}
+.tseg button.act{box-shadow:inset 0 -3px 0 #45b36b}
+.tpaths{font-family:Consolas,"Courier New",monospace;font-size:.8rem;color:#98a0b0;word-break:break-all}
+.setb{padding:.2rem .7rem .8rem}
+.sec{margin:.8rem 0 .3rem;font-size:.74rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#7fb6ea}
+
+/* rows: layers, components */
+.item{margin:0 0 .25rem;border-radius:.45rem}
+.item.open{background:#1d2128}
+.row{display:flex;align-items:center;min-height:2.8rem;padding:.25rem .5rem;border-radius:.45rem}
+.row:hover{background:#20242c}
+.row .lbl{flex:1 1 auto;min-width:0;cursor:pointer;user-select:none;-webkit-user-select:none}
+.row .lbl .n{font-size:.96rem}
+.row.notworn .n{color:#7d8596}
+.sub{padding:.1rem .5rem .5rem 2.2rem}
+.comp{margin-left:1.2rem}
+.dot{display:inline-block;width:.75rem;height:.75rem;margin:0 .6rem 0 .1rem;border-radius:50%;background:#555c6b;vertical-align:-.05rem}
+.dot.on{background:#45b36b;box-shadow:0 0 0 .2rem rgba(69,179,107,.18)}
+.dot.off{background:#dc5a5a}
+.dot.fading{background:#d9a531}
+.dot.na{background:transparent;border:2px solid #555c6b}
+/* 0.3.9: true / false now per condition, and why a layer / component is shown or hidden */
+.conds .dot{width:.6rem;height:.6rem;margin:0 .5rem 0 0;box-shadow:none}
+.pill.why{background:#1d2633;color:#9db7d6}
+
+/* auto / on / off */
+.seg{display:inline-flex;flex:0 0 auto;border:1px solid #414857;border-radius:.45rem;overflow:hidden}
+.seg button{min-width:3.6rem;height:2.3rem;padding:0 .7rem;border:0;border-left:1px solid #414857;background:#232731;color:#c9ced9;font-size:.88rem;font-family:inherit;cursor:pointer}
+.seg button:first-child{border-left:0}
+.seg button:hover{background:#2c313d;color:#fff}
+.seg button.sel{background:#2f7fcf;color:#fff;font-weight:600}
+.seg button.sel.off{background:#a8434a}
+.seg button.sel.on{background:#2f8f55}
+
+/* rules */
+.rule{margin:.3rem 0;padding:.4rem .5rem;border:1px solid #2f3440;border-radius:.45rem;background:#16191f}
+.rule.active{border-color:#8a6d1f;background:#221d10}
+.rule.disabled{opacity:.55}
+.rule.invalid{border-color:#8f4347}
+.ruleh{display:flex;align-items:center;min-height:2.4rem}
+.tog{position:relative;flex:0 0 auto;width:3rem;height:1.7rem;margin-right:.7rem;border-radius:1rem;background:#3a3f4c;cursor:pointer;border:0}
+.tog:after{content:"";position:absolute;left:.2rem;top:.2rem;width:1.3rem;height:1.3rem;border-radius:50%;background:#c9ced9;transition:left .12s}
+.tog.on{background:#2f7fcf}
+.tog.on:after{left:1.5rem;background:#fff}
+.rtext{flex:1 1 auto;min-width:0;font-size:.9rem}
+.lnk{flex:0 0 auto;margin-left:.5rem;padding:.25rem .6rem;border:1px solid #414857;border-radius:.4rem;background:transparent;color:#a9b2c3;font-size:.8rem;font-family:inherit;cursor:pointer}
+.lnk:hover{background:#2a2f3a;color:#fff}
+
+/* condition tree (OAR style) */
+.conds{margin:.35rem 0 .1rem 3.7rem;font-family:Consolas,"Courier New",monospace;font-size:.84rem}
+.c{padding:.12rem 0}
+.c .k{color:#7fb6ea}
+.c .neg{color:#ff9b9b;font-weight:700}
+.c .p{color:#c9ced9}
+.c .cm{color:#6c7486;font-style:italic}
+.c.dis{opacity:.45;text-decoration:line-through}
+.grp{margin-left:1.1rem;padding-left:.6rem;border-left:1px dashed #414857}
+
+/* footer */
+.foot .grow{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.foot{display:flex;align-items:center;flex:0 0 auto;padding:.5rem .7rem;background:#1b1e25;border-top:1px solid #2f3440}
+.btn{white-space:nowrap;min-height:2.4rem;margin-left:.45rem;padding:.4rem 1rem;border:1px solid #414857;border-radius:.45rem;background:#232731;color:#e6e8ee;font-size:.92rem;font-family:inherit;cursor:pointer}
+.btn:hover{background:#2c313d;border-color:#566075}
+.btn.main{background:#2f7fcf;border-color:#4a9eea;color:#fff;font-weight:600}
+.btn.main:hover{background:#3a8ee0}
+
+/* resize grips */
+.grip{position:absolute;z-index:5}
+.grip.n{left:12px;right:12px;top:0;height:6px;cursor:n-resize}
+.grip.s{left:12px;right:12px;bottom:0;height:8px;cursor:s-resize}
+.grip.e{top:12px;bottom:12px;right:0;width:8px;cursor:e-resize}
+.grip.w{top:12px;bottom:12px;left:0;width:8px;cursor:w-resize}
+.grip.ne{right:0;top:0;width:14px;height:14px;cursor:ne-resize}
+.grip.nw{left:0;top:0;width:14px;height:14px;cursor:nw-resize}
+.grip.se{right:0;bottom:0;width:20px;height:20px;cursor:se-resize}
+.grip.sw{left:0;bottom:0;width:14px;height:14px;cursor:sw-resize}
+.grip.se:after{content:"";position:absolute;right:4px;bottom:4px;width:9px;height:9px;border-right:2px solid #566075;border-bottom:2px solid #566075}
+
+/* editor page (0.3.8) */
+.tabs{display:flex;margin-right:.8rem}
+.tabs .tb{margin-left:0;margin-right:.2rem;white-space:nowrap}
+.etitle{margin:0 0 .6rem;font-size:1.15rem;font-weight:600}
+.pad{padding:.35rem .5rem}
+.big{min-height:3rem;font-size:1rem}
+.btn.pkb{margin-left:0;margin-right:.4rem;min-height:2.1rem;padding:.2rem .7rem;font-size:.86rem}
+.estart .btn{margin-left:.4rem}
+.ck{flex:0 0 auto;width:1.6rem;height:1.6rem;margin:0 .6rem 0 .1rem;padding:0;border:1px solid #566075;border-radius:.3rem;background:#0f1115;color:#fff;font-size:1rem;line-height:1;cursor:pointer;font-family:inherit}
+.ck:hover{border-color:#4a9eea}
+.ck.on{background:#2f7fcf;border-color:#4a9eea}
+.in{height:2.1rem;margin:0 .5rem 0 0;padding:.2rem .5rem;border:1px solid #414857;border-radius:.4rem;background:#0f1115;color:#e6e8ee;font-size:.88rem;font-family:inherit;cursor:text;min-width:0}
+.in:focus{outline:2px solid #4a9eea;border-color:#4a9eea}
+.in.num{width:5rem}
+.in.mid{width:12rem}
+.in.wide{width:17rem}
+.in.grow{flex:1 1 18rem}
+.in.raw{flex:1 1 100%;width:100%;height:9rem;margin:.3rem 0;font-family:Consolas,"Courier New",monospace;font-size:.8rem}
+.in.bad{border-color:#dc5a5a;outline:2px solid #8f4347}
+.fl{flex:0 0 auto;margin:0 .45rem 0 .2rem;color:#98a0b0;font-size:.82rem;white-space:nowrap}
+.w8{width:6.5rem}
+.shp{display:flex;align-items:center;min-height:2.2rem;padding:.1rem .3rem}
+.ebar{display:flex;flex-wrap:wrap;align-items:center;margin:.2rem 0 .6rem;padding:.4rem .5rem;border:1px solid #2f3440;border-radius:.45rem;background:#16191f}
+.ebar .btn{margin:0 .4rem 0 0;min-height:2.1rem;padding:.2rem .7rem;font-size:.86rem}
+.pk{position:relative;display:inline-block;flex:0 0 auto}
+.pkm{position:absolute;z-index:30;left:0;top:100%;min-width:17rem;max-width:30rem;max-height:17rem;overflow:auto;padding:.3rem;border:1px solid #566075;border-radius:.45rem;background:#1b1e25;box-shadow:0 .5rem 1.4rem rgba(0,0,0,.6)}
+.pkm .in{width:100%;margin:0 0 .3rem}
+.pko{display:block;width:100%;text-align:left;padding:.35rem .5rem;border:0;border-radius:.3rem;background:transparent;color:#e6e8ee;font-size:.86rem;font-family:inherit;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pko:hover{background:#2f7fcf;color:#fff}
+.ruleh.er{flex-wrap:wrap}
+.ruleh.er .seg{margin-right:.6rem}
+.ruleh.er .seg button{height:2.1rem;min-width:0}
+.econds{margin:.3rem 0 .1rem .4rem}
+.ce{display:flex;flex-wrap:wrap;align-items:center;min-height:2.4rem;padding:.15rem .2rem;border-radius:.35rem}
+.ce:hover{background:#1b1f27}
+.ce .cn{margin-right:.5rem;font-family:Consolas,"Courier New",monospace;font-size:.9rem;color:#7fb6ea}
+.ce .neg{color:#ff9b9b;font-weight:700;font-family:Consolas,"Courier New",monospace;font-size:.9rem}
+.ce .p{color:#c9ced9;font-size:.84rem;margin-right:.5rem}
+.cadd{display:flex;flex-wrap:wrap;align-items:center;padding:.3rem .2rem}
+.lnk.del:hover{background:#b13c3c;border-color:#dc5a5a;color:#fff}
+.warn{margin:.3rem .5rem;padding:.4rem .6rem;border:1px solid #8a6d1f;border-radius:.4rem;background:#221d10;color:#ffd666;font-size:.88rem}
+.okmsg{margin:.3rem .5rem;padding:.4rem .6rem;border:1px solid #2f8f55;border-radius:.4rem;background:#12261a;color:#8fe0a8;font-size:.88rem}
+.json{margin:.5rem;padding:.6rem;border:1px solid #2f3440;border-radius:.45rem;background:#0f1115;color:#c9ced9;font-family:Consolas,"Courier New",monospace;font-size:.78rem;white-space:pre-wrap;word-break:break-all;user-select:text;-webkit-user-select:text}
+.stepn{margin:0 .6rem 0 0}
+
+::-webkit-scrollbar{width:.7rem;height:.7rem}
+::-webkit-scrollbar-thumb{background:#363c49;border-radius:.4rem}
+::-webkit-scrollbar-track{background:transparent}
+</style>
+</head>
+<body>
+<div id="win" class="hidden">
+  <div class="titlebar" id="title">
+    <span class="logo">Open Mesh Replacer</span>
+    <span class="tabs"><button class="tb on" id="tabManage" data-act="page" data-page="manage" title="Layers, components and rules of the loaded definitions">Manage</button><button class="tb" id="tabEditor" data-act="page" data-page="editor" title="Build a definition file from the armor you wear">Create / edit</button></span>
+    <input id="search" class="search" type="text" placeholder="Search sets, layers, components, rules...">
+    <button class="tb" id="bWorn" title="Show only components on items you wear">Worn only</button>
+    <span class="grow"></span>
+    <button class="tb" id="bZoomOut" title="Smaller">A&minus;</button>
+    <span class="zval" id="zVal">100%</span>
+    <button class="tb" id="bZoomIn" title="Bigger">A+</button>
+    <button class="tb close" id="bClose" title="Close (Esc)">&#x2715;</button>
+  </div>
+  <div class="content">
+    <div class="nav" id="nav"></div>
+    <div class="pane" id="pane"></div>
+  </div>
+  <div class="foot">
+    <span class="grow dim sm" id="status">Auto: the rules decide. Show / Hide: always, at once, until you pick Auto again. Saved to OpenMeshReplacer/User/.</span>
+    <button class="btn hidden" id="bHotkeys">Clear layer hotkeys</button>
+    <button class="btn" id="bNewMenu" title="Load the 0.3.9 menu from the next game start">New menu</button>
+    <button class="btn" id="bResetWin" title="Default position, size and zoom">Reset window</button>
+    <button class="btn main" id="bReload">Reload JSON files</button>
+  </div>
+  <div class="grip n" data-grip="n"></div><div class="grip s" data-grip="s"></div>
+  <div class="grip e" data-grip="e"></div><div class="grip w" data-grip="w"></div>
+  <div class="grip ne" data-grip="ne"></div><div class="grip nw" data-grip="nw"></div>
+  <div class="grip se" data-grip="se"></div><div class="grip sw" data-grip="sw"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return String(t === undefined || t === null ? '' : t).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function send(o) { if (window.omrCommand) window.omrCommand(JSON.stringify(o)); }
+
+  // ------------------------------------------------------------------ state
+  var state = null;          // last omrUpdate
+  var uiLoaded = false;      // geometry from OMR applied once
+  var open = {};             // expanded things: "set:<file>", "layer:<file>/<id>", "comp:<file>/<id>", "cond:<file>/<rule>"
+  var selected = '';         // definition file highlighted in the nav
+  var query = '';
+  var onlyWorn = false;
+  var builtKey = '';
+
+  // ------------------------------------------------------------------ window geometry (px), zoom (%), saved by OMR
+  var ZOOMS = [75, 90, 100, 110, 125, 150, 175, 200];
+  var G = { x: 0, y: 0, w: 0, h: 0, zoom: 110 };
+  function vw() { return window.innerWidth || 1920; }
+  function vh() { return window.innerHeight || 1080; }
+  function auto() { return Math.max(0.75, Math.min(2.5, vh() / 1080)); }   // 1080p = 1, 1440p = 1.33, 4K = 2
+  function px() { return 16 * auto() * G.zoom / 100; }
+  function minW() { return px() * 34; }
+  function minH() { return px() * 20; }
+  function defaultGeom() {
+    G.zoom = 110;
+    G.w = Math.min(vw() - 40, px() * 64); G.h = Math.min(vh() - 40, px() * 42);
+    G.x = Math.round((vw() - G.w) / 2); G.y = Math.round((vh() - G.h) / 2);
+  }
+  // 0.3.9: only what changed is written. A root font size or text written again on every mouse move made the page
+  // restyle and lay out everything while the window was dragged.
+  function setStyle(el, prop, value) { if (el.style[prop] !== value) el.style[prop] = value; }
+  function applyPos() {
+    G.x = Math.max(0, Math.min(G.x, vw() - G.w)); G.y = Math.max(0, Math.min(G.y, vh() - G.h));
+    var w = $('win');
+    setStyle(w, 'left', G.x + 'px'); setStyle(w, 'top', G.y + 'px');
+  }
+  function applyGeom() {
+    setStyle(document.documentElement, 'fontSize', px() + 'px');
+    G.w = Math.max(minW(), Math.min(G.w, vw())); G.h = Math.max(minH(), Math.min(G.h, vh()));
+    applyPos();
+    var w = $('win');
+    setStyle(w, 'width', G.w + 'px'); setStyle(w, 'height', G.h + 'px');
+    var z = $('zVal'), zt = G.zoom + '%';
+    if (z.textContent !== zt) z.textContent = zt;
+  }
+  // Dragging: at most one update per frame (mouse moves can come faster than frames). requestAnimationFrame where the
+  // page has it, and a timer as well, whichever comes first, so the window still follows if frames are not ticked.
+  var geomQueued = false, geomMoveOnly = true;
+  function scheduleGeom(a_moveOnly) {
+    geomMoveOnly = geomMoveOnly && a_moveOnly;
+    if (geomQueued) return;
+    geomQueued = true;
+    var run = function () {
+      if (!geomQueued) return;
+      geomQueued = false;
+      var moveOnly = geomMoveOnly; geomMoveOnly = true;
+      if (moveOnly) applyPos(); else applyGeom();
+    };
+    if (window.requestAnimationFrame) window.requestAnimationFrame(run);
+    setTimeout(run, 16);
+  }
+  var saveTimer = null;
+  function saveUi() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      var openList = [];
+      for (var k in open) if (open[k] && k.indexOf('set:') === 0) openList.push(k);
+      send({ cmd: 'ui', ui: { x: Math.round(G.x), y: Math.round(G.y), w: Math.round(G.w), h: Math.round(G.h), zoom: G.zoom, onlyWorn: onlyWorn, open: openList } });
+    }, 600);
+  }
+  function loadUi(u) {
+    if (u && isFinite(u.w) && u.w > 0 && isFinite(u.h) && u.h > 0) {
+      G.x = u.x; G.y = u.y; G.w = u.w; G.h = u.h; G.zoom = ZOOMS.indexOf(u.zoom) >= 0 ? u.zoom : 110;
+      onlyWorn = !!u.onlyWorn;
+      if (u.open && u.open.length) for (var i = 0; i < u.open.length; ++i) open[u.open[i]] = true;
+    } else {
+      defaultGeom();
+    }
+    applyGeom();
+  }
+  function zoom(delta) {
+    var i = ZOOMS.indexOf(G.zoom); if (i < 0) i = 3;
+    i = Math.max(0, Math.min(ZOOMS.length - 1, i + delta));
+    var cx = G.x + G.w / 2, cy = G.y + G.h / 2, old = px();
+    G.zoom = ZOOMS[i];
+    var f = px() / old;                               // the window grows with its content, around its centre
+    G.w *= f; G.h *= f; G.x = cx - G.w / 2; G.y = cy - G.h / 2;
+    applyGeom(); saveUi();
+  }
+
+  // drag + resize (mouse events: the pointer API every PrismaUI build has)
+  var drag = null;
+  function startDrag(mode, ev) { drag = { mode: mode, mx: ev.clientX, my: ev.clientY, x: G.x, y: G.y, w: G.w, h: G.h }; ev.preventDefault(); }
+  $('title').addEventListener('mousedown', function (ev) {
+    var t = ev.target;
+    while (t && t !== this) { if (t.tagName === 'BUTTON' || t.tagName === 'INPUT') return; t = t.parentNode; }
+    startDrag('move', ev);
+  });
+  var grips = document.querySelectorAll('.grip');
+  for (var gi = 0; gi < grips.length; ++gi) grips[gi].addEventListener('mousedown', function (ev) { startDrag(this.getAttribute('data-grip'), ev); });
+  document.addEventListener('mousemove', function (ev) {
+    if (!drag) return;
+    var dx = ev.clientX - drag.mx, dy = ev.clientY - drag.my, d = drag.mode;
+    if (d === 'move') { G.x = drag.x + dx; G.y = drag.y + dy; }
+    else {
+      if (d.indexOf('e') >= 0) G.w = drag.w + dx;
+      if (d.indexOf('s') >= 0) G.h = drag.h + dy;
+      if (d.indexOf('w') >= 0) { G.w = Math.max(minW(), drag.w - dx); G.x = drag.x + drag.w - G.w; }
+      if (d.indexOf('n') >= 0) { G.h = Math.max(minH(), drag.h - dy); G.y = drag.y + drag.h - G.h; }
+    }
+    scheduleGeom(d === 'move');
+  });
+  document.addEventListener('mouseup', function () { if (drag) { drag = null; saveUi(); } });
+  window.addEventListener('resize', function () { applyGeom(); });
+
+  // ------------------------------------------------------------------ text helpers
+  function formText(f) {
+    if (f === undefined || f === null) return '';
+    if (typeof f !== 'object') return String(f);
+    if (f.editorID) return f.editorID;
+    if (f.pluginName || f.formID) return (f.pluginName || '?') + '|' + (f.formID || '?');
+    if (f.actorValue) return f.actorValue + (f.actorValueType ? ' (' + f.actorValueType + ')' : '');
+    if (f.value !== undefined) return String(f.value);
+    if (f.form) return formText(f.form);
+    return JSON.stringify(f);
+  }
+  var SKIP = { condition: 1, requiredVersion: 1, negated: 1, disabled: 1, comment: 1, Conditions: 1, Comparison: 1, 'Numeric value': 1, text: 1, 'function': 1, params: 1 };
+  function condLine(c) {
+    var h = (c.negated ? '<span class="neg">NOT </span>' : '') + '<span class="k">' + esc(c.condition) + '</span>';
+    var parts = [];
+    if (c.text) parts.push(esc(c.text));
+    if (c['function']) {
+      var ps = [];
+      for (var i = 0; c.params && i < c.params.length; ++i) ps.push(esc(formText(c.params[i])));
+      parts.push(esc(c['function']) + '(' + ps.join(', ') + ')');
+    }
+    for (var k in c) if (c.hasOwnProperty(k) && !SKIP[k]) parts.push(esc(k) + ': ' + esc(formText(c[k])));
+    if (c.Comparison || c['Numeric value'] !== undefined) parts.push(esc(c.Comparison || '==') + ' ' + esc(formText(c['Numeric value'])));
+    if (parts.length) h += ' <span class="p">' + parts.join(', ') + '</span>';
+    if (c.comment) h += ' <span class="cm">// ' + esc(c.comment) + '</span>';
+    return h;
+  }
+  // truth (0.3.9): shaped like the list, true / false / null (disabled), or { v, c: [...] } for a group; tkey set = marks
+  function truthCls(t) { var v = (t && typeof t === 'object') ? t.v : t; return 'dot ' + (v === true ? 'on' : v === false ? 'off' : 'na'); }
+  function condTree(list, truth, tkey) {
+    var h = '';
+    for (var i = 0; list && i < list.length; ++i) {
+      var c = list[i];
+      if (!c || typeof c !== 'object') continue;
+      var t = truth ? truth[i] : undefined, tk = tkey ? tkey + '.' + i : '';
+      h += '<div class="c' + (c.disabled ? ' dis' : '') + '">' + (tk ? '<span class="' + truthCls(t) + '" data-t="' + esc(tk) + '" title="green: true right now, red: false"></span>' : '') + condLine(c) + '</div>';
+      if (c.Conditions && c.Conditions.length) h += '<div class="grp">' + condTree(c.Conditions, t && typeof t === 'object' ? t.c : null, tk) + '</div>';
+    }
+    return h || '<div class="c dim">(no conditions: always true)</div>';
+  }
+  function patchTruth(list, truth, tkey) {
+    for (var i = 0; list && i < list.length; ++i) {
+      var c = list[i];
+      if (!c || typeof c !== 'object') continue;
+      var t = truth ? truth[i] : undefined, tk = tkey + '.' + i;
+      setClass('[data-t="' + attr(tk) + '"]', truthCls(t));
+      if (c.Conditions && c.Conditions.length) patchTruth(c.Conditions, t && typeof t === 'object' ? t.c : null, tk);
+    }
+  }
+  // why (0.3.9): { kind: hotkey | choice | rule | layer | default | unmanaged, rule, text, name, via }
+  function whyText(r) {
+    if (!r || !r.kind) return '';
+    if (r.kind === 'hotkey') return 'by hotkey';
+    if (r.kind === 'choice') return 'your choice';
+    if (r.kind === 'rule') { var s = String(r.text || r.rule || ''); return 'rule: ' + (s.length > 40 ? s.substring(0, 38) + '..' : s); }
+    if (r.kind === 'layer') return 'layer ' + (r.name || r.layer) + ', ' + whyText(r.via);
+    if (r.kind === 'unmanaged') return 'disabled';
+    if (r.kind === 'redress') return 'put back on';
+    if (r.kind === 'basket') return 'in the basket';
+    return 'no rule applies';
+  }
+  function whyPill(key, r) { var t = whyText(r); return '<span class="pill why' + (t ? '' : ' hidden') + '" data-why="' + esc(key) + '">' + esc(t) + '</span>'; }
+  function condCount(list) {
+    var n = 0;
+    for (var i = 0; list && i < list.length; ++i) { n++; if (list[i] && list[i].Conditions) n += condCount(list[i].Conditions); }
+    return n;
+  }
+  function baseName(p) { p = String(p || ''); var i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\')); return i >= 0 ? p.substring(i + 1) : p; }
+
+  // ------------------------------------------------------------------ filtering
+  function matches() {
+    for (var i = 0; i < arguments.length; ++i) if (String(arguments[i] || '').toLowerCase().indexOf(query) >= 0) return true;
+    return false;
+  }
+  function rulesMatch(rules) {
+    for (var i = 0; rules && i < rules.length; ++i) if (matches(rules[i].id, rules[i].comment, JSON.stringify(rules[i].conditions))) return true;
+    return false;
+  }
+
+  // ------------------------------------------------------------------ building (only when the structure changes)
+  function seg(kind, file, id, forced) {
+    var cur = forced === 1 ? 'on' : forced === 0 ? 'off' : 'auto';
+    var h = '<div class="seg" data-seg="' + esc(kind + ':' + file + '/' + id) + '">';
+    var vals = ['auto', 'on', 'off'], names = ['Auto', 'Show', 'Hide'], tips = ['Auto: the rules decide', 'Always show', 'Always hide'];
+    for (var i = 0; i < 3; ++i) {
+      var v = vals[i];
+      h += '<button data-act="' + kind + '" data-file="' + esc(file) + '" data-id="' + esc(id) + '" data-value="' + v + '" title="' + tips[i] + '" class="' + v + (v === cur ? ' sel' : '') + '">' + names[i] + '</button>';
+    }
+    return h + '</div>';
+  }
+  function rulesHtml(file, rules) {
+    var h = '';
+    for (var i = 0; rules && i < rules.length; ++i) {
+      var r = rules[i], key = file + '/' + r.id;
+      var cls = 'rule' + (!r.valid ? ' invalid' : '') + (!r.enabled ? ' disabled' : '') + (r.active ? ' active' : '');
+      h += '<div class="' + cls + '" data-rule="' + esc(key) + '"><div class="ruleh">' +
+        '<button class="tog' + (r.enabled ? ' on' : '') + '" data-act="rule" data-file="' + esc(file) + '" data-rule-id="' + esc(r.id) + '" title="Switch this rule on / off"></button>' +
+        '<span class="rtext">' + esc(r.comment || r.id) +
+        ' <span class="pill ' + (r.effect === 'hidden' ? 'hide' : 'show') + '">' + (r.effect === 'hidden' ? 'hides' : 'shows') + '</span>' +
+        '<span class="pill">priority ' + esc(r.priority) + '</span>' +
+        (!r.valid ? '<span class="pill hide">invalid: see log</span>' : '') +
+        '<span class="pill now' + (r.active ? '' : ' hidden') + '" data-now="' + esc(key) + '">true now</span></span>' +
+        '<button class="lnk" data-act="toggle" data-key="' + esc('cond:' + key) + '">' + (open['cond:' + key] ? 'hide' : 'conditions') + ' (' + condCount(r.conditions) + ')</button>' +
+        '</div>' + (open['cond:' + key] ? '<div class="conds">' + condTree(r.conditions, r.truth, r.truth ? 't:' + key : '') + '</div>' : '') + '</div>';
+    }
+    return h;
+  }
+  function dotCls(visible, fade, worn) {
+    if (worn === false) return 'dot na';
+    if (fade !== undefined && fade > 0 && fade < 1) return 'dot fading';
+    return 'dot ' + (visible ? 'on' : 'off');
+  }
+  // texture sets (0.3.3): auto / original / each set; detected candidates; the shape's textures now
+  function texInfo(c) { var t = c.textures || {}; return { sets: t.sets || [], cands: t.candidates || [], current: t.current, forced: t.forced || 'auto', active: t.active || '' }; }
+  function texHas(c) { var t = texInfo(c); return t.sets.length || t.cands.length || t.current; }
+  function texSegHtml(a, c) {
+    var t = texInfo(c), h = '<div class="tseg" data-tseg="' + esc(a.file + '/' + c.id) + '">';
+    var opts = [{ v: 'auto', n: 'auto' }, { v: 'original', n: 'own textures' }];
+    var seen = {};
+    for (var i = 0; i < t.sets.length; ++i) if (!seen[t.sets[i].id] && (seen[t.sets[i].id] = true)) opts.push({ v: t.sets[i].id, n: t.sets[i].name + (t.sets[i].auto ? ' (conditions)' : t.sets[i]['default'] ? ' (default)' : t.sets[i].user ? ' (picked)' : '') });
+    for (var k = 0; k < opts.length; ++k) {
+      var o = opts[k], cls = (o.v === t.forced ? 'sel' : '') + (o.v === t.active || (o.v === 'original' && !t.active) ? ' act' : '');
+      h += '<button data-act="texture" data-file="' + esc(a.file) + '" data-id="' + esc(c.id) + '" data-value="' + esc(o.v) + '" class="' + cls + '">' + esc(o.n) + '</button>';
+    }
+    return h + '</div>';
+  }
+  function texHtml(a, c) {
+    var t = texInfo(c), h = '<div class="tsec">Texture set</div>' + texSegHtml(a, c);
+    if (t.cands.length) {
+      h += '<div class="tsec">Detected name variants (' + t.cands.length + ')</div><div class="tseg">';
+      for (var i = 0; i < t.cands.length; ++i) {
+        var cd = t.cands[i];
+        h += '<button data-act="textureCandidate" data-file="' + esc(a.file) + '" data-id="' + esc(c.id) + '" data-idx="' + i + '" title="each shape: &lt;name&gt;_' + esc(cd.variant) + '; shapes without that file keep their own">' + esc(cd.name) + ' (' + esc(cd.shapes) + '/' + esc(cd.total) + ' shapes)</button>';
+      }
+      h += '</div>';
+    } else if ((c.textures || {}).detect === false) {
+      h += '<div class="dim sm">Detection is off for this component: its JSON lists its own texture sets.</div>';
+    }
+    if (t.current) {
+      h += '<div class="tsec">Diffuse per shape now</div><div class="tpaths">';
+      for (var s in t.current) if (t.current.hasOwnProperty(s)) h += esc(s) + ': ' + esc(t.current[s]) + '<br>';
+      h += '</div>';
+    }
+    return h;
+  }
+  function compHtml(a, c) {
+    var key = 'comp:' + a.file + '/' + c.id, isOpen = !!open[key], hasRules = c.rules && c.rules.length, hasTex = texHas(c);
+    var tags = '';
+    var ti = texInfo(c);
+    if (ti.active) { for (var si = 0; si < ti.sets.length; ++si) if (ti.sets[si].id === ti.active) tags += '<span class="pill tex" data-tpill="' + esc(a.file + '/' + c.id) + '">textures ' + esc(ti.sets[si].name) + '</span>'; }
+    else if (ti.sets.length || ti.cands.length) tags += '<span class="pill tex" data-tpill="' + esc(a.file + '/' + c.id) + '">' + (ti.sets.length + ti.cands.length) + ' texture sets</span>';
+    if (!c.followLayer) tags += '<span class="pill">own state</span>';
+    if (hasRules) tags += '<span class="pill">' + c.rules.length + ' rule' + (c.rules.length > 1 ? 's' : '') + '</span>';
+    if (c.physics) tags += '<span class="pill phys" title="' + esc(c.physics) + '">physics ' + esc(baseName(c.physics).replace(/\.xml$/i, '')) + '</span>';
+    if (c.coversHair === 1) tags += '<span class="pill hair">covers hair</span>';
+    if (c.manageSkin) tags += '<span class="pill">body skin</span>';
+    if (c.undress && c.undress !== 'none') tags += '<span class="pill" title="undress step">undress: ' + esc(c.undress) + '</span>';
+    if (!c.worn) tags += '<span class="pill">not worn</span>';
+    tags += '<span class="pill now' + (c.pending !== null && c.pending !== undefined ? '' : ' hidden') + '" data-pend="' + esc(a.file + '/' + c.id) + '">' + (c.pending !== null && c.pending !== undefined ? 'switching in ' + Math.ceil(c.pending) + 's' : '') + '</span>';
+    return '<div class="item comp' + (isOpen ? ' open' : '') + '"><div class="row' + (c.worn ? '' : ' notworn') + '">' +
+      '<span class="lbl" data-act="toggle" data-key="' + esc(key) + '"><span class="chev">' + (hasRules || hasTex ? '&#x25B6;' : '') + '</span>' +
+      '<span class="' + dotCls(c.visible, c.fade, c.worn) + '" data-dot="' + esc(key) + '"></span><span class="n">' + esc(c.id) + '</span>' + whyPill(key, c.reason) + tags + '</span>' +
+      seg('component', a.file, c.id, c.forced) + '</div>' +
+      (isOpen && (hasRules || hasTex) ? '<div class="sub">' + (hasRules ? rulesHtml(a.file, c.rules) : '') + (hasTex ? texHtml(a, c) : '') + '</div>' : '') + '</div>';
+  }
+  function setHtml(a) {
+    var setKey = 'set:' + a.file, isOpen = !!open[setKey] || query !== '';
+    var items = '';
+    for (var i = 0; a.items && i < a.items.length; ++i) items += '<span class="pill">' + esc(a.items[i]) + '</span>';
+    var h = '<div class="set' + (a.worn ? ' worn' : '') + (isOpen ? ' open' : '') + '" id="' + esc('set-' + a.file) + '">' +
+      '<div class="seth" data-act="toggle" data-key="' + esc(setKey) + '"><span class="chev">&#x25B6;</span>' +
+      '<span class="name">' + esc(a.name) + '</span><span class="file">' + esc(a.file) + '</span><span class="grow"></span>' +
+      (items ? '<span class="pill worn">worn</span>' : '<span class="pill">not worn</span>') +
+      '<button class="mgb' + (a.managed === false ? ' off' : '') + '" data-act="managed" data-file="' + esc(a.file) + '" data-on="' + (a.managed === false ? '1' : '0') + '">' +
+      (a.managed === false ? 'Disabled: switch on' : 'Enabled: switch off') + '</button>' +
+      (items ? '<div class="items">' + items + '</div>' : '') + '</div>';
+    if (!isOpen) return h + '</div>';
+
+    h += '<div class="setb">';
+    if (a.managed === false) {
+      h += '<div class="mgnote">This definition is disabled: OMR does not use it. Its armors look as another enabled definition that lists them says, or as they do without OMR. Your choices below are kept and apply again when you switch it back on.' +
+        (a.bundle === 1 ? ' This armor is a bundle: its pieces stay attached (all shown) until the game restarts.' : '') + '</div>';
+    } else if (a.bundle === 2) {
+      h += '<div class="mgnote">This armor is a bundle that was not put together when the game started (it was switched off then). Restart the game, or unequip and equip it, to see all of its pieces.</div>';
+    }
+    h += '<div class="sec">Layers and their components</div>';
+    var used = {};
+    for (var li = 0; li < a.layers.length; ++li) {
+      var l = a.layers[li], lkey = 'layer:' + a.file + '/' + l.id;
+      var comps = [];
+      for (var ci = 0; ci < a.components.length; ++ci) {
+        var c = a.components[ci];
+        if (c.layer !== l.id) continue;
+        used[c.id] = true;
+        if (onlyWorn && !c.worn) continue;
+        if (query && !matches(c.id, c.physics) && !rulesMatch(c.rules) && !matches(l.id, l.name)) continue;
+        comps.push(c);
+      }
+      if (query && !comps.length && !matches(l.id, l.name) && !rulesMatch(l.rules)) continue;
+      var lOpen = !!open[lkey] || query !== '';
+      var lr = l.rules && l.rules.length;
+      h += '<div class="item' + (lOpen ? ' open' : '') + '"><div class="row">' +
+        '<span class="lbl" data-act="toggle" data-key="' + esc(lkey) + '"><span class="chev">&#x25B6;</span>' +
+        '<span class="' + dotCls(l.visible) + '" data-dot="' + esc(lkey) + '"></span><span class="n">' + esc(l.name) + '</span>' + whyPill(lkey, l.reason) +
+        '<span class="pill">' + comps.length + ' component' + (comps.length === 1 ? '' : 's') + '</span>' +
+        (lr ? '<span class="pill">' + l.rules.length + ' rule' + (l.rules.length > 1 ? 's' : '') + '</span>' : '') +
+        (l.hotkey !== null && l.hotkey !== undefined ? '<span class="pill now">hotkey: ' + (l.hotkey ? 'shown' : 'hidden') + '</span>' : '') +
+        '</span>' + seg('layer', a.file, l.id, l.forced) + '</div>';
+      if (lOpen) {
+        h += '<div class="sub">' + (lr ? rulesHtml(a.file, l.rules) : '<div class="dim sm">No rules: the layer is ' + (l.visible ? 'shown' : 'hidden') + ' unless set to Show / Hide.</div>');
+        for (var k = 0; k < comps.length; ++k) h += compHtml(a, comps[k]);
+        h += '</div>';
+      }
+      h += '</div>';
+    }
+    var others = [];
+    for (var oi = 0; oi < a.components.length; ++oi) {
+      var oc = a.components[oi];
+      if (used[oc.id] || (onlyWorn && !oc.worn)) continue;
+      if (query && !matches(oc.id, oc.physics) && !rulesMatch(oc.rules)) continue;
+      others.push(oc);
+    }
+    if (others.length) {
+      h += '<div class="sec">Components without a layer</div>';
+      for (var q = 0; q < others.length; ++q) h += compHtml(a, others[q]);
+    }
+    return h + '</div></div>';
+  }
+  function structureKey() {
+    var parts = [query, onlyWorn ? 1 : 0, selected];
+    for (var k in open) if (open[k]) parts.push(k);
+    for (var i = 0; state && state.armors && i < state.armors.length; ++i) {
+      var a = state.armors[i];
+      parts.push(a.file, a.name, (a.items || []).join('+'), a.managed === false ? 'off' : 'on', a.bundle || 0);
+      for (var l = 0; l < a.layers.length; ++l) parts.push(a.layers[l].id, a.layers[l].hotkey, (a.layers[l].rules || []).length);
+      for (var c = 0; c < a.components.length; ++c) {
+        var T = texInfo(a.components[c]);
+        parts.push(a.components[c].id, a.components[c].worn ? 1 : 0, (a.components[c].rules || []).length, T.sets.length, T.cands.length, T.current ? JSON.stringify(T.current) : '', T.active);
+      }
+    }
+    return parts.join('|');
+  }
+  function build() {
+    var pane = $('pane'), scroll = pane.scrollTop, navScroll = $('nav').scrollTop;
+    var nav = '<div class="navh">Armor sets</div>', body = '';
+    var list = (state && state.armors) || [];
+    var shown = 0;
+    for (var i = 0; i < list.length; ++i) {
+      var a = list[i];
+      nav += '<button class="navb' + (selected === a.file ? ' on' : '') + '" data-act="select" data-file="' + esc(a.file) + '">' +
+        '<span class="' + (a.worn ? 'dot on' : 'dot na') + '"></span><span class="grow"><span class="t">' + esc(a.name) + '</span><span class="f">' + esc(a.file) + '</span></span></button>';
+      if (onlyWorn && !a.worn) continue;
+      if (query && !matches(a.name, a.file) && setHtml(a).indexOf('class="row') < 0) continue;
+      body += setHtml(a); shown++;
+    }
+    nav += '<div class="navtools"><button class="btn" data-act="expandAll">Expand all</button><button class="btn" data-act="collapseAll">Collapse</button></div>';
+    if (!list.length) body = '<div class="empty">No armor definitions are loaded.<br><span class="sm">Put definition files in Data/SKSE/Plugins/OpenMeshReplacer/ and press Reload JSON files.</span></div>';
+    else if (!shown) body = '<div class="empty">Nothing matches' + (onlyWorn ? ' (Worn only is on)' : '') + '.</div>';
+    if (state && state.testMode) body = '<div class="empty">Test mode (bTestHideAll) is on: definitions are not used.</div>' + body;
+    $('nav').innerHTML = nav; pane.innerHTML = body;
+    pane.scrollTop = scroll; $('nav').scrollTop = navScroll;
+    $('bWorn').className = 'tb' + (onlyWorn ? ' on' : '') + (page === 'manage' ? '' : ' hidden');
+    $('bHotkeys').className = 'btn' + (state && state.hotkeys ? '' : ' hidden');
+    builtKey = structureKey();
+  }
+
+  // ------------------------------------------------------------------ patching (every update)
+  function setClass(sel, cls) { var e = document.querySelector(sel); if (e && e.className !== cls) e.className = cls; }
+  function attr(v) { return String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"'); }
+  function patchRules(file, rules) {
+    for (var i = 0; rules && i < rules.length; ++i) {
+      var r = rules[i], key = file + '/' + r.id;
+      var e = document.querySelector('[data-rule="' + attr(key) + '"]');
+      if (!e) continue;
+      var cls = 'rule' + (!r.valid ? ' invalid' : '') + (!r.enabled ? ' disabled' : '') + (r.active ? ' active' : '');
+      if (e.className !== cls) e.className = cls;
+      setClass('[data-now="' + attr(key) + '"]', 'pill now' + (r.active ? '' : ' hidden'));
+      if (r.truth && open['cond:' + key]) patchTruth(r.conditions, r.truth, 't:' + key);
+      var t = e.querySelector('.tog'); if (t) { var tc = 'tog' + (r.enabled ? ' on' : ''); if (t.className !== tc) t.className = tc; }
+    }
+  }
+  function patchSeg(kind, file, id, forced) {
+    var e = document.querySelector('[data-seg="' + attr(kind + ':' + file + '/' + id) + '"]');
+    if (!e) return;
+    var cur = forced === 1 ? 'on' : forced === 0 ? 'off' : 'auto', bs = e.querySelectorAll('button');
+    for (var i = 0; i < bs.length; ++i) { var v = bs[i].getAttribute('data-value'), c = v + (v === cur ? ' sel' : ''); if (bs[i].className !== c) bs[i].className = c; }
+  }
+  function patchTex(file, c) {
+    var e = document.querySelector('[data-tseg="' + attr(file + '/' + c.id) + '"]');
+    if (!e) return;
+    var t = texInfo(c), bs = e.querySelectorAll('button');
+    for (var i = 0; i < bs.length; ++i) {
+      var v = bs[i].getAttribute('data-value'), cls = (v === t.forced ? 'sel' : '') + (v === t.active || (v === 'original' && !t.active) ? ' act' : '');
+      if (bs[i].className !== cls) bs[i].className = cls;
+    }
+  }
+  function patchWhy(key, r) {
+    var e = document.querySelector('[data-why="' + attr(key) + '"]');
+    if (!e) return;
+    var t = whyText(r), cls = 'pill why' + (t ? '' : ' hidden');
+    if (e.textContent !== t) e.textContent = t;
+    if (e.className !== cls) e.className = cls;
+  }
+  function patch() {
+    for (var i = 0; state && state.armors && i < state.armors.length; ++i) {
+      var a = state.armors[i];
+      for (var l = 0; l < a.layers.length; ++l) {
+        var L = a.layers[l];
+        patchWhy('layer:' + a.file + '/' + L.id, L.reason);
+        setClass('[data-dot="' + attr('layer:' + a.file + '/' + L.id) + '"]', dotCls(L.visible));
+        patchSeg('layer', a.file, L.id, L.forced); patchRules(a.file, L.rules);
+      }
+      for (var c = 0; c < a.components.length; ++c) {
+        var C = a.components[c];
+        setClass('[data-dot="' + attr('comp:' + a.file + '/' + C.id) + '"]', dotCls(C.visible, C.fade, C.worn));
+        patchWhy('comp:' + a.file + '/' + C.id, C.reason);
+        patchSeg('component', a.file, C.id, C.forced); patchRules(a.file, C.rules); patchTex(a.file, C);
+        var pe = document.querySelector('[data-pend="' + attr(a.file + '/' + C.id) + '"]');
+        if (pe) {
+          var waiting = C.pending !== null && C.pending !== undefined, txt = waiting ? 'switching in ' + Math.ceil(C.pending) + 's' : '';
+          if (pe.textContent !== txt) pe.textContent = txt;
+          var pc = 'pill now' + (waiting ? '' : ' hidden'); if (pe.className !== pc) pe.className = pc;
+        }
+      }
+    }
+  }
+  function refresh(force) {
+    if (page === 'editor') { edRefresh(force); return; }
+    if (force || structureKey() !== builtKey) build(); else patch();
+  }
+
+  // ====================================================================================================================
+  // Editor page (0.3.8): builds a definition file from the worn armor. The model is the definition JSON itself (ed.doc);
+  // keys the editor does not know (transitions, delays, undress, texture sets, ...) are kept as they are.
+  // No native <select> / checkbox: custom pickers and check buttons, like the rest of the page.
+  // ====================================================================================================================
+  var page = 'manage';
+  var ed = null;             // { file, own, isNew, doc, step }
+  var catalog = null;        // { conditions: { name: ["Field: type"] }, functions: [names] }
+  var pluginArmors = {};     // lower plugin name -> [{ plugin, formID, name, file }]
+  var pluginOpen = {};       // lower plugin name -> its other armors are listed
+  var edSel = {};            // component index -> checked (step 3)
+  var edRaw = {};            // "<owner>/<rule>/<path>" -> the condition is edited as JSON
+  var edPickOpen = '';       // id of the open picker
+  var edBulkLayer = null;    // layer id chosen for "move checked"
+  var edMsg = null;          // { ok, text } shown on the save step
+  var edShowJson = false;
+  var edKey = '';
+  var STEPS = ['Armor and shapes', 'Layers', 'Components', 'Rules and conditions', 'Save'];
+  var OPS = ['==', '!=', '>', '>=', '<', '<='];
+  var GROUPS = { AND: 1, OR: 1, XOR: 1, PLAYER: 1 };
+  var PRESETS = [
+    { n: 'Weapon sheathed', c: [{ condition: 'IsWeaponDrawn', negated: true }] },
+    { n: 'Weapon drawn', c: [{ condition: 'IsWeaponDrawn' }] },
+    { n: 'Sneaking', c: [{ condition: 'IsSneaking' }] },
+    { n: 'In combat', c: [{ condition: 'IsInCombat' }] },
+    { n: 'Not in combat', c: [{ condition: 'IsInCombat', negated: true }] },
+    { n: 'In a city or town (with its houses)', c: [{ condition: 'OR', Conditions: [
+      { condition: 'LocationTreeHasKeyword', Keyword: { editorID: 'LocTypeCity' } },
+      { condition: 'LocationTreeHasKeyword', Keyword: { editorID: 'LocTypeTown' } }] }] },
+    { n: 'At home (player house)', c: [{ condition: 'LocationHasKeyword', Keyword: { editorID: 'LocTypePlayerHouse' } }] },
+    { n: 'Inside a house, inn or dwelling', c: [{ condition: 'OR', Conditions: [
+      { condition: 'GameCondition', text: 'GetInCurrentLocType LocTypeDwelling == 1' },
+      { condition: 'GameCondition', text: 'GetInCurrentLocType LocTypeHouse == 1' },
+      { condition: 'GameCondition', text: 'GetInCurrentLocType LocTypeInn == 1' }] }] },
+    { n: 'Indoors (any interior)', c: [{ condition: 'IsInInterior' }] },
+    { n: 'Swimming', c: [{ condition: 'IsSwimming' }] },
+    { n: 'On a mount', c: [{ condition: 'IsOnMount' }] },
+    { n: 'At night (20:00 to 06:00)', c: [{ condition: 'OR', Conditions: [
+      { condition: 'CurrentGameTime', Comparison: '>=', 'Numeric value': { value: 20 } },
+      { condition: 'CurrentGameTime', Comparison: '<', 'Numeric value': { value: 6 } }] }] }
+  ];
+
+  function lc(s) { return String(s === undefined || s === null ? '' : s).toLowerCase(); }
+  function trim(s) { return String(s === undefined || s === null ? '' : s).replace(/^\s+|\s+$/g, ''); }
+  function clone(o) { return JSON.parse(JSON.stringify(o)); }
+  function slug(t) { t = lc(t).replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, ''); return t || 'item'; }
+  function uniq(base, taken) { var id = base, n = 2; while (taken[id]) id = base + '_' + (n++); return id; }
+  function hexId(v) {
+    if (typeof v === 'number') return v.toString(16).toUpperCase();
+    v = String(v === undefined || v === null ? '' : v).replace(/^0x/i, '').replace(/^0+(?=.)/, '').toUpperCase();
+    return v;
+  }
+  function armorKey(plugin, id) { return lc(plugin) + '|' + hexId(id); }
+  function worn() { return (state && state.editorWorn) || []; }
+  function glob(pattern, text) {
+    pattern = lc(pattern); text = lc(text);
+    if (pattern.indexOf('*') < 0 && pattern.indexOf('?') < 0) return pattern === text;
+    var re = '^' + pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.') + '$';
+    return new RegExp(re).test(text);
+  }
+
+  // ---- model helpers
+  function docArmorIndex(plugin, id) {
+    var k = armorKey(plugin, id), a = ed.doc.armors;
+    for (var i = 0; i < a.length; ++i) { var f = (a[i] && a[i].form) || {}; if (armorKey(f.pluginName, f.formID) === k) return i; }
+    return -1;
+  }
+  function compOfShape(name) {   // { i, exact } of the first component whose patterns match
+    var cs = ed.doc.components;
+    for (var i = 0; i < cs.length; ++i) {
+      var sh = cs[i].shapes || [];
+      if (typeof sh === 'string') sh = [sh];
+      for (var k = 0; k < sh.length; ++k) if (glob(sh[k], name)) return { i: i, k: k, exact: lc(sh[k]) === lc(name), pattern: sh[k] };
+    }
+    return null;
+  }
+  function takenIds(list) { var t = {}; for (var i = 0; i < list.length; ++i) t[list[i].id] = true; return t; }
+  function firstLayer() { return ed.doc.layers.length ? ed.doc.layers[0].id : ''; }
+  function addShape(name) {
+    if (compOfShape(name)) return;
+    var c = { id: uniq(slug(name), takenIds(ed.doc.components)), shapes: [name] };
+    if (firstLayer()) c.layer = firstLayer();
+    ed.doc.components.push(c);
+  }
+  function removeShape(name) {
+    var m = compOfShape(name);
+    if (!m || !m.exact) return;
+    var c = ed.doc.components[m.i];
+    c.shapes.splice(m.k, 1);
+    if (!c.shapes.length && !c.fromArmor && !c.addons) { ed.doc.components.splice(m.i, 1); edSel = {}; }
+  }
+  function addArmor(w, withShapes) {
+    if (docArmorIndex(w.plugin, w.formID) < 0) ed.doc.armors.push({ form: { pluginName: w.plugin, formID: hexId(w.formID) }, comment: w.name });
+    if (withShapes) for (var i = 0; w.shapes && i < w.shapes.length; ++i) if (!w.shapes[i].skin) addShape(w.shapes[i].name);
+  }
+  function layerName(id) { for (var i = 0; i < ed.doc.layers.length; ++i) if (ed.doc.layers[i].id === id) return ed.doc.layers[i].name || id; return id ? id + ' (missing)' : 'no layer'; }
+  function normalize(doc) {
+    if (!Array.isArray(doc.layers)) doc.layers = [];
+    if (!Array.isArray(doc.components)) doc.components = [];
+    if (!Array.isArray(doc.armors)) doc.armors = [];
+    for (var i = 0; i < doc.components.length; ++i) if (typeof doc.components[i].shapes === 'string') doc.components[i].shapes = [doc.components[i].shapes];
+    // top-level "layerRules" become rules of their layer (same order, so rule ids stay)
+    if (Array.isArray(doc.layerRules)) {
+      var rest = [];
+      for (var r = 0; r < doc.layerRules.length; ++r) {
+        var lr = doc.layerRules[r], put = false;
+        for (var l = 0; l < doc.layers.length && !put; ++l) if (doc.layers[l].id === lr.layer) {
+          var copy = clone(lr); delete copy.layer;
+          (doc.layers[l].rules || (doc.layers[l].rules = [])).push(copy); put = true;
+        }
+        if (!put) rest.push(lr);
+      }
+      if (rest.length) doc.layerRules = rest; else delete doc.layerRules;
+    }
+    return doc;
+  }
+  function edNew() {
+    ed = { file: '', own: false, isNew: true, step: 0, doc: { omrVersion: 1, name: '', armors: [], layers: [{ id: 'layer1', name: 'Layer 1', order: 1 }], components: [] } };
+    var w = worn();
+    for (var i = 0; i < w.length; ++i) if (!w[i].file) { addArmor(w[i], true); if (!ed.doc.name) ed.doc.name = w[i].name; }
+    edSel = {}; edRaw = {}; edMsg = null; edPickOpen = '';
+  }
+  function edProblems() {
+    var p = [], d = ed.doc, i;
+    if (!trim(d.name)) p.push('Give the definition a name.');
+    if (!d.armors.length) p.push('No armor is included (step 1).');
+    if (!d.components.length) p.push('No shape is included, so nothing would be managed (step 1).');
+    var ids = {};
+    for (i = 0; i < d.layers.length; ++i) ids[d.layers[i].id] = true;
+    for (i = 0; i < d.components.length; ++i) if (d.components[i].layer && !ids[d.components[i].layer]) p.push('Component ' + d.components[i].id + ' is in a layer that does not exist.');
+    var w = worn();
+    for (i = 0; i < w.length; ++i) if (w[i].file && w[i].file !== ed.file && docArmorIndex(w[i].plugin, w[i].formID) >= 0)
+      p.push(w[i].name + ' is already in ' + w[i].file + '. The file with the higher priority wins (set it below).');
+    return p;
+  }
+  function edBuildDoc() {
+    var d = clone(ed.doc), i, req = {}, list = [];
+    d.omrVersion = d.omrVersion || 1;
+    d.editor = 'OMR menu';
+    d.name = trim(d.name) || 'Unnamed';
+    if (Array.isArray(d.requires)) for (i = 0; i < d.requires.length; ++i) if (!req[lc(d.requires[i])]) { req[lc(d.requires[i])] = true; list.push(d.requires[i]); }
+    for (i = 0; i < d.armors.length; ++i) { var pn = d.armors[i].form && d.armors[i].form.pluginName; if (pn && !req[lc(pn)]) { req[lc(pn)] = true; list.push(pn); } }
+    d.requires = list;
+    for (i = 0; i < d.layers.length; ++i) { d.layers[i].order = i + 1; if (d.layers[i].rules && !d.layers[i].rules.length) delete d.layers[i].rules; }
+    for (i = 0; i < d.components.length; ++i) { var c = d.components[i]; if (c.rules && !c.rules.length) delete c.rules; if (!c.layer) delete c.layer; }
+    return d;
+  }
+  function defaultFile() { return slug(ed.doc.name || 'armor').replace(/_/g, '-') + '.json'; }
+
+  // ---- rules / conditions addressing: owner "L<i>" (layer) or "C<i>" (component), rule index, path "0.1" into groups
+  function ownerObj(o) { var i = +o.substring(1); return o.charAt(0) === 'L' ? ed.doc.layers[i] : ed.doc.components[i]; }
+  function ruleObj(o, r) { var w = ownerObj(o); return w && w.rules ? w.rules[+r] : null; }
+  function pathArr(p) { var a = []; if (p === '' || p === null || p === undefined) return a; var s = String(p).split('.'); for (var i = 0; i < s.length; ++i) a.push(+s[i]); return a; }
+  function groupList(rule, arr) {   // the list a path of group indexes leads to
+    var list = rule.conditions || (rule.conditions = []);
+    for (var i = 0; i < arr.length; ++i) { var c = list[arr[i]]; if (!c) return null; list = c.Conditions || (c.Conditions = []); }
+    return list;
+  }
+  function condAt(o, r, p) {        // { list, i, c }
+    var rule = ruleObj(o, r); if (!rule) return null;
+    var arr = pathArr(p), i = arr.pop(), list = groupList(rule, arr);
+    return list && list[i] ? { list: list, i: i, c: list[i] } : null;
+  }
+  function fieldSpecs(name) {
+    var out = [], f = catalog && catalog.conditions && catalog.conditions[name];
+    for (var i = 0; f && i < f.length; ++i) { var k = String(f[i]), j = k.indexOf(':'); if (j > 0) out.push({ key: k.substring(0, j), type: trim(k.substring(j + 1)) }); }
+    return out;
+  }
+  function formInput(v) {
+    if (v === undefined || v === null) return '';
+    if (typeof v !== 'object') return String(v);
+    if (v.editorID) return v.editorID;
+    if (v.pluginName || v.formID !== undefined) return (v.pluginName || '') + '|' + hexId(v.formID);
+    return JSON.stringify(v);
+  }
+  function numInput(v) {
+    if (v === undefined || v === null) return '';
+    if (typeof v !== 'object') return String(v);
+    var keys = 0; for (var k in v) if (v.hasOwnProperty(k)) keys++;
+    return keys === 1 && v.value !== undefined ? String(v.value) : JSON.stringify(v);
+  }
+
+  // ---- html pieces
+  function ck(on, act, attrs, title) { return '<button class="ck' + (on ? ' on' : '') + '" data-act="' + act + '"' + attrStr(attrs) + (title ? ' title="' + esc(title) + '"' : '') + '>' + (on ? '&#x2713;' : '') + '</button>'; }
+  function attrStr(a) { var h = ''; for (var k in a) if (a.hasOwnProperty(k)) h += ' data-' + k + '="' + esc(a[k]) + '"'; return h; }
+  function inp(kind, value, attrs, placeholder, cls) { return '<input type="text" class="in ' + (cls || '') + '" data-ed="' + kind + '"' + attrStr(attrs) + ' value="' + esc(value) + '"' + (placeholder ? ' placeholder="' + esc(placeholder) + '"' : '') + '>'; }
+  function picker(kind, label, opts, attrs) {
+    var id = kind; for (var k in attrs) if (attrs.hasOwnProperty(k)) id += ':' + attrs[k];
+    var h = '<span class="pk"><button class="btn pkb" data-act="edPick" data-pid="' + esc(id) + '">' + esc(label) + ' &#x25BE;</button>';
+    if (edPickOpen === id) {
+      h += '<div class="pkm">' + (opts.length > 10 ? '<input type="text" class="in pkf" placeholder="type to filter">' : '');
+      for (var i = 0; i < opts.length; ++i) h += '<button class="pko" data-act="edPickSel" data-kind="' + esc(kind) + '" data-v="' + esc(opts[i].v) + '"' + attrStr(attrs) + '>' + esc(opts[i].n) + '</button>';
+      h += '</div>';
+    }
+    return h + '</span>';
+  }
+  function layerOpts(withNone) {
+    var o = [];
+    for (var i = 0; i < ed.doc.layers.length; ++i) o.push({ v: ed.doc.layers[i].id, n: ed.doc.layers[i].name || ed.doc.layers[i].id });
+    if (withNone) o.push({ v: '', n: 'no layer (always shown unless it has its own rule)' });
+    return o;
+  }
+  function condNames() {
+    var o = [{ v: 'AND', n: 'AND group (all true)' }, { v: 'OR', n: 'OR group (any true)' }, { v: 'XOR', n: 'XOR group (exactly one)' }, { v: 'GameCondition', n: 'GameCondition (any vanilla condition function)' }];
+    var names = [];
+    for (var k in (catalog && catalog.conditions) || {}) if (catalog.conditions.hasOwnProperty(k) && !GROUPS[k] && k !== 'GameCondition') names.push(k);
+    names.sort();
+    for (var i = 0; i < names.length; ++i) o.push({ v: names[i], n: names[i] });
+    return o;
+  }
+  function addBar(o, r, parent) {
+    var presets = [];
+    for (var i = 0; i < PRESETS.length; ++i) presets.push({ v: i, n: PRESETS[i].n });
+    return '<div class="cadd">' + picker('addPreset', 'Add a ready-made condition', presets, { o: o, r: r, p: parent }) +
+      (catalog ? picker('addCond', 'Add any condition', condNames(), { o: o, r: r, p: parent }) : '<span class="dim sm">loading the condition list...</span>') + '</div>';
+  }
+  function condEditor(list, o, r, prefix) {
+    var h = '';
+    for (var i = 0; list && i < list.length; ++i) {
+      var c = list[i]; if (!c || typeof c !== 'object') continue;
+      var p = prefix === '' ? String(i) : prefix + '.' + i, a = { o: o, r: r, p: p }, rawKey = o + '/' + r + '/' + p;
+      h += '<div class="ce">' + ck(!!c.negated, 'edCNeg', a, 'NOT: the condition must be false') + '<span class="neg">' + (c.negated ? 'NOT ' : '') + '</span><span class="k cn">' + esc(c.condition || '?') + '</span>';
+      if (edRaw[rawKey]) {
+        h += '<textarea class="in raw" data-ed="cRaw"' + attrStr(a) + '>' + esc(JSON.stringify(c, null, 1)) + '</textarea>';
+      } else if (c.condition === 'GameCondition') {
+        if (c['function']) h += '<span class="dim sm">' + esc(condLine(c).replace(/<[^>]+>/g, '')) + '</span>';
+        else h += inp('cField', c.text || '', { o: o, r: r, p: p, key: 'text' }, 'GetInCurrentLocType LocTypeInn == 1', 'wide') +
+          (catalog && catalog.functions ? picker('gcFn', 'function', fnOpts(), a) : '');
+      } else if (!GROUPS[c.condition]) {
+        var specs = fieldSpecs(c.condition), known = {};
+        for (var s = 0; s < specs.length; ++s) {
+          var sp = specs[s], fa = { o: o, r: r, p: p, key: sp.key }, t = lc(sp.type);
+          known[sp.key] = true;
+          h += '<span class="fl">' + esc(sp.key) + '</span>';
+          if (t.indexOf('bool') === 0) h += ck(!!c[sp.key], 'edCBool', fa);
+          else if (sp.key === 'Comparison') { var ops = []; for (var q = 0; q < OPS.length; ++q) ops.push({ v: OPS[q], n: OPS[q] }); h += picker('cmp', c.Comparison || '==', ops, a); }
+          else if (sp.key === 'Numeric value' || t.indexOf('{value}') === 0) h += inp('cNum', numInput(c[sp.key]), fa, 'number', 'num');
+          else if (t.indexOf('form') === 0 || t.indexOf('keyword') === 0) h += inp('cForm', formInput(c[sp.key]), fa, 'EditorID or Plugin.esp|FormID', 'wide');
+          else h += inp('cField', c[sp.key] === undefined ? '' : c[sp.key], fa, sp.type, 'wide');
+        }
+        for (var k in c) if (c.hasOwnProperty(k) && !SKIP[k] && !known[k]) h += '<span class="fl">' + esc(k) + '</span><span class="p">' + esc(formText(c[k])) + '</span>';
+      }
+      h += '<span class="grow"></span><button class="lnk" data-act="edCRaw"' + attrStr(a) + ' title="Edit this condition as JSON">' + (edRaw[rawKey] ? 'done' : '{ }') + '</button>' +
+        '<button class="lnk del" data-act="edCDel"' + attrStr(a) + ' title="Remove this condition">&#x2715;</button></div>';
+      if (GROUPS[c.condition] && !edRaw[rawKey]) h += '<div class="grp">' + condEditor(c.Conditions || [], o, r, p) + addBar(o, r, p) + '</div>';
+    }
+    return h;
+  }
+  function fnOpts() { var o = []; for (var i = 0; i < catalog.functions.length; ++i) o.push({ v: catalog.functions[i], n: catalog.functions[i] }); return o; }
+  function ruleEditor(o, r, rule) {
+    var a = { o: o, r: r }, hide = rule.effect !== 'visible';
+    var n = (rule.conditions || []).length;
+    return '<div class="rule"><div class="ruleh er"><span class="fl">While all of these are true:</span>' +
+      '<div class="seg"><button class="' + (hide ? 'sel off' : '') + '" data-act="edREffect" data-v="hidden"' + attrStr(a) + '>hide it</button>' +
+      '<button class="' + (!hide ? 'sel on' : '') + '" data-act="edREffect" data-v="visible"' + attrStr(a) + '>show it</button></div>' +
+      '<span class="fl">priority</span>' + inp('rPrio', rule.priority === undefined ? 0 : rule.priority, a, '0', 'num') +
+      inp('rComment', rule.comment || '', a, 'note shown in the menu, e.g. plates off in town', 'grow') +
+      '<button class="lnk del" data-act="edRDel"' + attrStr(a) + '>Delete rule</button></div>' +
+      '<div class="econds">' + (n ? '' : '<div class="c dim">No conditions yet: this rule is always true.</div>') + condEditor(rule.conditions || [], o, r, '') + addBar(o, r, '') + '</div></div>';
+  }
+
+  // ---- steps
+  function stepStart() {
+    var h = '<div class="estart"><div class="sec">Create</div>' +
+      '<button class="btn main big" data-act="edNew">New definition from the armor I am wearing</button>' +
+      '<div class="dim sm pad">Wear the armor first: its pieces and shapes are read from your character. Items that already have a definition are left out (you can add them in step 1).</div>' +
+      '<div class="sec">Edit an existing file</div>';
+    var list = (state && state.armors) || [];
+    if (!list.length) h += '<div class="dim sm pad">No definition files are loaded.</div>';
+    for (var i = 0; i < list.length; ++i) {
+      var a = list[i];
+      h += '<div class="row"><span class="lbl"><span class="n">' + esc(a.name) + '</span><span class="pill">' + esc(a.file) + '</span>' + (a.editor ? '<span class="pill worn">made here</span>' : '') + '</span>' +
+        (a.editor ? '<button class="btn" data-act="edOpen" data-file="' + esc(a.file) + '">Edit</button>' : '') +
+        '<button class="btn" data-act="edOpenCopy" data-file="' + esc(a.file) + '" title="Opens a copy saved under a new file name, with a higher priority than the original">Copy and edit</button></div>';
+    }
+    h += '<div class="dim sm pad">Files written by an armor author are never changed: "Copy and edit" saves under a new name with a higher priority, so your copy wins. Comments in the original are not copied.</div></div>';
+    return h;
+  }
+  function stepArmor() {
+    var w = worn(), h = '', groups = {}, order = [], i;
+    for (i = 0; i < w.length; ++i) { var pk = lc(w[i].plugin); if (!groups[pk]) { groups[pk] = []; order.push(pk); } groups[pk].push(w[i]); }
+    if (!w.length) h += '<div class="empty">You are not wearing any armor.<br><span class="sm">Close the menu, put the armor on and open it again.</span></div>';
+    var seen = {};
+    for (var g = 0; g < order.length; ++g) {
+      var items = groups[order[g]], plugin = items[0].plugin;
+      h += '<div class="sec">' + esc(plugin || 'unknown plugin') + '</div>';
+      for (i = 0; i < items.length; ++i) {
+        var it = items[i], inc = docArmorIndex(it.plugin, it.formID) >= 0, a = { plugin: it.plugin, id: it.formID };
+        seen[armorKey(it.plugin, it.formID)] = true;
+        var total = 0, on = 0, sh = '';
+        for (var s = 0; s < it.shapes.length; ++s) {
+          var shape = it.shapes[s];
+          if (shape.skin) { sh += '<div class="shp dim">' + ck(false, 'edNone', {}, 'Body skin: OMR handles it itself') + '<span>' + esc(shape.name) + '</span><span class="pill">body skin, not managed</span></div>'; continue; }
+          var m = compOfShape(shape.name); total++; if (m) on++;
+          sh += '<div class="shp">' + (m && !m.exact ? ck(true, 'edNone', {}, 'Matched by the pattern "' + m.pattern + '" of component ' + ed.doc.components[m.i].id) : ck(!!m, 'edShape', { name: shape.name })) +
+            '<span>' + esc(shape.name) + '</span>' + (m ? '<span class="pill">' + esc(ed.doc.components[m.i].id) + '</span><span class="pill tex">' + esc(layerName(ed.doc.components[m.i].layer)) + '</span>' : '<span class="pill">not managed: always shown</span>') + '</div>';
+        }
+        h += '<div class="item' + (inc ? ' open' : '') + '"><div class="row">' + ck(inc, 'edArmor', a) + '<span class="lbl"><span class="n">' + esc(it.name) + '</span>' +
+          '<span class="pill">' + esc(hexId(it.formID)) + '</span>' + (it.slots ? '<span class="pill">slots ' + esc(it.slots) + '</span>' : '') +
+          (inc ? '<span class="pill worn">' + on + ' of ' + total + ' shapes</span>' : '') +
+          (it.file && it.file !== ed.file ? '<span class="pill now">already in ' + esc(it.file) + '</span>' : '') + '</span>' +
+          (inc ? '<button class="lnk" data-act="edShapesAll"' + attrStr(a) + '>all shapes</button><button class="lnk" data-act="edShapesNone"' + attrStr(a) + '>none</button>' : '') + '</div>' +
+          (inc ? '<div class="sub">' + sh + '</div>' : '') + '</div>';
+      }
+      var po = pluginOpen[lc(plugin)], pl = pluginArmors[lc(plugin)];
+      h += '<div class="pad"><button class="lnk" data-act="edPlugin" data-plugin="' + esc(plugin) + '">' + (po ? 'Hide' : 'Show') + ' the other armors of ' + esc(plugin) + '</button>' +
+        (po ? '<span class="dim sm"> Tick variants that use the same shape names (colours, light / heavy): they share this definition.</span>' : '') + '</div>';
+      if (po) {
+        if (!pl) h += '<div class="dim sm pad">loading...</div>';
+        for (i = 0; pl && i < pl.length; ++i) {
+          if (seen[armorKey(pl[i].plugin, pl[i].formID)]) continue;
+          var pin = docArmorIndex(pl[i].plugin, pl[i].formID) >= 0;
+          h += '<div class="shp">' + ck(pin, 'edArmorOther', { plugin: pl[i].plugin, id: pl[i].formID, name: pl[i].name }) + '<span>' + esc(pl[i].name) + '</span><span class="pill">' + esc(hexId(pl[i].formID)) + '</span>' +
+            (pl[i].file && pl[i].file !== ed.file ? '<span class="pill now">already in ' + esc(pl[i].file) + '</span>' : '') + '</div>';
+        }
+      }
+    }
+    // armors of the file that are not worn now
+    var rest = '';
+    for (i = 0; i < ed.doc.armors.length; ++i) {
+      var f = (ed.doc.armors[i] && ed.doc.armors[i].form) || {};
+      if (seen[armorKey(f.pluginName, f.formID)]) continue;
+      rest += '<div class="shp">' + ck(true, 'edArmorIdx', { i: i }) + '<span>' + esc(ed.doc.armors[i].comment || f.editorID || '(armor)') + '</span><span class="pill">' + esc((f.pluginName || '') + ' ' + hexId(f.formID)) + '</span></div>';
+    }
+    if (rest) h += '<div class="sec">In this definition, not worn now</div>' + rest;
+    return h;
+  }
+  function stepLayers() {
+    var h = '<div class="dim sm pad">A layer is a group of pieces that goes on and off together (for example plates, leather, underwear). The top of the list is layer 1.</div>';
+    var L = ed.doc.layers;
+    for (var i = 0; i < L.length; ++i) {
+      var n = 0; for (var c = 0; c < ed.doc.components.length; ++c) if (ed.doc.components[c].layer === L[i].id) n++;
+      h += '<div class="row"><span class="pill">' + (i + 1) + '</span>' + inp('layerName', L[i].name || L[i].id, { i: i }, 'layer name', 'wide') +
+        '<span class="pill">' + n + ' component' + (n === 1 ? '' : 's') + '</span><span class="pill">' + ((L[i].rules || []).length) + ' rule(s)</span><span class="grow"></span>' +
+        '<span class="fl">shown when no rule matches</span>' + ck(L[i].visible !== false, 'edLayerVis', { i: i }) +
+        '<button class="lnk" data-act="edLayerUp" data-i="' + i + '">&#x25B2;</button><button class="lnk" data-act="edLayerDown" data-i="' + i + '">&#x25BC;</button>' +
+        '<button class="lnk del" data-act="edLayerDel" data-i="' + i + '">Delete</button></div>';
+    }
+    h += '<div class="pad"><button class="btn main" data-act="edLayerAdd">Add a layer</button></div>';
+    return h;
+  }
+  function stepComponents() {
+    var C = ed.doc.components, h = '', any = 0, i;
+    for (var k in edSel) if (edSel[k]) any++;
+    h += '<div class="dim sm pad">A component is one switchable piece: one or more shapes. Tick several to move them to a layer together or to merge them into one piece.</div>' +
+      '<div class="ebar"><span class="fl">' + any + ' ticked:</span>' + picker('bulkLayer', 'move to layer', layerOpts(true), {}) +
+      '<button class="btn" data-act="edMerge">Merge into one component</button><button class="btn" data-act="edSelAll">Tick all</button><button class="btn" data-act="edSelNone">Untick</button></div>';
+    if (!C.length) h += '<div class="empty">No components yet. Tick shapes in step 1.</div>';
+    for (i = 0; i < C.length; ++i) {
+      var c = C[i], sh = c.shapes || [], pills = '';
+      for (var s = 0; s < sh.length; ++s) pills += '<span class="pill">' + esc(sh[s]) + '</span>';
+      if (c.fromArmor || c.addons) pills += '<span class="pill phys">all shapes of an armor</span>';
+      var follow = c.followLayer === undefined ? !!c.layer : !!c.followLayer;
+      h += '<div class="row">' + ck(!!edSel[i], 'edSel', { i: i }) + inp('compId', c.id, { i: i }, 'id', 'mid') + picker('compLayer', layerName(c.layer), layerOpts(true), { i: i }) +
+        '<span class="lbl">' + pills + ((c.rules || []).length ? '<span class="pill now">' + c.rules.length + ' own rule(s)</span>' : '') + '</span>' +
+        (c.layer ? '<span class="fl" title="Off: only its own rules decide (for example boots that stay on when the plates go)">follows its layer</span>' + ck(follow, 'edFollow', { i: i }) : '') +
+        (sh.length > 1 ? '<button class="lnk" data-act="edSplit" data-i="' + i + '" title="One component per shape">Split</button>' : '') + '</div>';
+    }
+    return h;
+  }
+  function stepRules() {
+    var h = '<div class="dim sm pad">A rule hides or shows a layer (or one component) while its conditions are true. With several rules the highest priority that is true wins. No rule true: the layer is shown (or hidden, if you switched that off in step 2).</div>';
+    var L = ed.doc.layers, C = ed.doc.components, i, r;
+    for (i = 0; i < L.length; ++i) {
+      h += '<div class="sec">Layer: ' + esc(L[i].name || L[i].id) + '</div>';
+      for (r = 0; L[i].rules && r < L[i].rules.length; ++r) h += ruleEditor('L' + i, r, L[i].rules[r]);
+      h += '<div class="pad"><button class="btn" data-act="edRAdd" data-o="L' + i + '">Add a rule to this layer</button></div>';
+    }
+    var opts = [];
+    for (i = 0; i < C.length; ++i) {
+      if (C[i].rules && C[i].rules.length) {
+        h += '<div class="sec">Component: ' + esc(C[i].id) + '</div>';
+        for (r = 0; r < C[i].rules.length; ++r) h += ruleEditor('C' + i, r, C[i].rules[r]);
+        h += '<div class="pad"><button class="btn" data-act="edRAdd" data-o="C' + i + '">Add another rule to this component</button></div>';
+      } else opts.push({ v: i, n: C[i].id + ' (' + layerName(C[i].layer) + ')' });
+    }
+    if (opts.length) h += '<div class="sec">One component on its own</div><div class="pad">' + picker('ruleComp', 'Add a rule to a component', opts, {}) +
+      '<span class="dim sm"> A component\'s own rule beats its layer.</span></div>';
+    return h;
+  }
+  function stepSave() {
+    var d = ed.doc, probs = edProblems(), h = '';
+    var rules = 0, i;
+    for (i = 0; i < d.layers.length; ++i) rules += (d.layers[i].rules || []).length;
+    for (i = 0; i < d.components.length; ++i) rules += (d.components[i].rules || []).length;
+    h += '<div class="row"><span class="fl w8">Name</span>' + inp('docName', d.name || '', {}, 'shown in the menu', 'grow') + '</div>' +
+      '<div class="row"><span class="fl w8">File name</span>' + (ed.own ? '<span class="n">' + esc(ed.file) + '</span><span class="pill worn">made here: saved over itself</span>' : inp('docFile', ed.file || defaultFile(), {}, 'my-armor.json', 'grow')) + '</div>' +
+      '<div class="row"><span class="fl w8">Priority</span>' + inp('docPrio', d.priority || 0, {}, '0', 'num') + '<span class="dim sm">only matters when another file lists the same armor: the higher number wins</span></div>' +
+      '<div class="pad"><span class="pill">' + d.armors.length + ' armor(s)</span><span class="pill">' + d.layers.length + ' layer(s)</span><span class="pill">' + d.components.length + ' component(s)</span><span class="pill">' + rules + ' rule(s)</span></div>';
+    for (i = 0; i < probs.length; ++i) h += '<div class="warn">' + esc(probs[i]) + '</div>';
+    h += '<div class="pad"><button class="btn main big" data-act="edSave">Save and load it now</button>' +
+      '<button class="btn" data-act="edJson">' + (edShowJson ? 'Hide' : 'Show') + ' the JSON</button></div>';
+    if (edMsg) {
+      h += '<div class="' + (edMsg.ok ? 'okmsg' : 'warn') + '">' + esc(edMsg.text) + '</div>';
+      if (edMsg.saved) h += '<div class="pad"><button class="btn" data-act="edToManage">Open it in Manage</button></div>';
+    }
+    h += '<div class="dim sm pad">Saved to Data/SKSE/Plugins/OpenMeshReplacer/ and loaded at once: no restart. With Mod Organizer 2 the new file lands in the overwrite folder.</div>';
+    if (edShowJson) h += '<pre class="json">' + esc(JSON.stringify(edBuildDoc(), null, 2)) + '</pre>';
+    return h;
+  }
+  function edRender() {
+    var pane = $('pane'), scroll = pane.scrollTop, nav = '';
+    var pf = pane.querySelector ? pane.querySelector('.pkf') : null, filter = pf ? pf.value : '';
+    if (!ed) {
+      nav = '<div class="navh">Create / edit</div><div class="dim sm pad">Pick what to work on.</div>';
+      pane.innerHTML = stepStart();
+    } else {
+      nav = '<div class="navh">' + esc(ed.isNew ? 'New definition' : ed.file) + '</div>';
+      var d = ed.doc, counts = [d.armors.length + ' armor(s)', d.layers.length, d.components.length, '', ''];
+      var rc = 0; for (var i = 0; i < d.layers.length; ++i) rc += (d.layers[i].rules || []).length;
+      for (i = 0; i < d.components.length; ++i) rc += (d.components[i].rules || []).length;
+      counts[3] = rc; counts[4] = edProblems().length ? '!' : '';
+      for (var s = 0; s < STEPS.length; ++s) nav += '<button class="navb' + (ed.step === s ? ' on' : '') + '" data-act="edStep" data-i="' + s + '"><span class="pill stepn">' + (s + 1) + '</span><span class="grow"><span class="t">' + esc(STEPS[s]) + '</span><span class="f">' + esc(counts[s]) + '</span></span></button>';
+      nav += '<div class="navtools"><button class="btn" data-act="edPrev">Back</button><button class="btn" data-act="edNext">Next</button></div>' +
+        '<div class="navtools"><button class="btn" data-act="edDiscard" title="Close the editor without saving">Close without saving</button></div>';
+      var body = ed.step === 0 ? stepArmor() : ed.step === 1 ? stepLayers() : ed.step === 2 ? stepComponents() : ed.step === 3 ? stepRules() : stepSave();
+      pane.innerHTML = '<div class="etitle">' + (ed.step + 1) + '. ' + esc(STEPS[ed.step]) + '</div>' + body;
+    }
+    $('nav').innerHTML = nav;
+    pane.scrollTop = scroll;
+    var nf = pane.querySelector('.pkf');
+    if (nf) { nf.value = filter; if (filter) filterPicker(nf); nf.focus(); }
+    edKey = edStateKey();
+  }
+  function edStateKey() {
+    var k = JSON.stringify(worn());
+    for (var i = 0; state && state.armors && i < state.armors.length; ++i) k += '|' + state.armors[i].file + (state.armors[i].editor ? '*' : '');
+    return k;
+  }
+  function edRefresh(force) {
+    if (force) { edRender(); return; }
+    // live updates: only the start page and step 1 depend on the game (what is worn, which files exist)
+    if ((!ed || ed.step === 0) && !edPickOpen && edStateKey() !== edKey) edRender();
+  }
+  function filterPicker(input) {
+    var q = lc(input.value), bs = input.parentNode.querySelectorAll('.pko');
+    for (var i = 0; i < bs.length; ++i) bs[i].style.display = !q || lc(bs[i].textContent).indexOf(q) >= 0 ? '' : 'none';
+  }
+  function setPage(p) {
+    page = p;
+    send({ cmd: 'editorMode', on: p === 'editor' });
+    if (p === 'editor' && !catalog) send({ cmd: 'editorCatalog' });
+    $('tabManage').className = 'tb' + (p === 'manage' ? ' on' : '');
+    $('tabEditor').className = 'tb' + (p === 'editor' ? ' on' : '');
+    $('search').className = 'search' + (p === 'manage' ? '' : ' hidden');
+    $('bWorn').className = 'tb' + (onlyWorn ? ' on' : '') + (p === 'manage' ? '' : ' hidden');
+    $('status').textContent = p === 'manage' ? 'Auto: the rules decide. Show / Hide: always, at once, until you pick Auto again. Saved to OpenMeshReplacer/User/.' : 'Nothing is written until you press Save on the last step.';
+    builtKey = '';
+    refresh(true);
+  }
+
+  // ---- clicks
+  function edClick(act, t) {
+    var g = function (n) { return t.getAttribute('data-' + n); };
+    var o = g('o'), r = g('r'), p = g('p'), i = +g('i'), at, rule, w, k;
+    if (act === 'edNone') return;
+    // whatever is typed in a field counts, also when the field was not left before the click
+    var fields = ed ? $('pane').querySelectorAll('[data-ed]') : [];
+    for (var fi = 0; fi < fields.length; ++fi) edChange(fields[fi]);
+    if (act === 'edPick') { edPickOpen = edPickOpen === g('pid') ? '' : g('pid'); edRender(); return; }
+    if (act !== 'edPickSel') edPickOpen = '';
+    if (act === 'edNew') { edNew(); }
+    else if (act === 'edOpen' || act === 'edOpenCopy') { send({ cmd: 'editorOpen', file: g('file'), copy: act === 'edOpenCopy' }); return; }
+    else if (act === 'edDiscard') { ed = null; edMsg = null; }
+    else if (act === 'edStep') { ed.step = i; }
+    else if (act === 'edPrev') { ed.step = Math.max(0, ed.step - 1); }
+    else if (act === 'edNext') { ed.step = Math.min(STEPS.length - 1, ed.step + 1); }
+    else if (act === 'edArmor' || act === 'edShapesAll' || act === 'edShapesNone') {
+      w = worn();
+      for (k = 0; k < w.length; ++k) if (armorKey(w[k].plugin, w[k].formID) === armorKey(g('plugin'), g('id'))) {
+        var idx = docArmorIndex(w[k].plugin, w[k].formID), s;
+        if (act === 'edArmor' && idx >= 0) {
+          ed.doc.armors.splice(idx, 1);
+          for (s = 0; s < w[k].shapes.length; ++s) removeShape(w[k].shapes[s].name);
+        } else if (act === 'edShapesNone') {
+          for (s = 0; s < w[k].shapes.length; ++s) removeShape(w[k].shapes[s].name);
+        } else {
+          addArmor(w[k], true);
+          if (!ed.doc.name) ed.doc.name = w[k].name;
+        }
+      }
+    }
+    else if (act === 'edArmorOther') {
+      k = docArmorIndex(g('plugin'), g('id'));
+      if (k >= 0) ed.doc.armors.splice(k, 1); else ed.doc.armors.push({ form: { pluginName: g('plugin'), formID: hexId(g('id')) }, comment: g('name') });
+    }
+    else if (act === 'edArmorIdx') { ed.doc.armors.splice(i, 1); }
+    else if (act === 'edShape') { if (compOfShape(g('name'))) removeShape(g('name')); else addShape(g('name')); }
+    else if (act === 'edPlugin') {
+      k = lc(g('plugin')); pluginOpen[k] = !pluginOpen[k];
+      if (pluginOpen[k] && !pluginArmors[k]) send({ cmd: 'editorPlugin', plugin: g('plugin') });
+    }
+    else if (act === 'edLayerAdd') {
+      var n = ed.doc.layers.length + 1;
+      ed.doc.layers.push({ id: uniq('layer' + n, takenIds(ed.doc.layers)), name: 'Layer ' + n, order: n });
+    }
+    else if (act === 'edLayerDel') {
+      var gone = ed.doc.layers[i].id; ed.doc.layers.splice(i, 1);
+      for (k = 0; k < ed.doc.components.length; ++k) if (ed.doc.components[k].layer === gone) delete ed.doc.components[k].layer;
+    }
+    else if (act === 'edLayerUp' || act === 'edLayerDown') {
+      var j = act === 'edLayerUp' ? i - 1 : i + 1, L = ed.doc.layers;
+      if (j >= 0 && j < L.length) { var tmp = L[i]; L[i] = L[j]; L[j] = tmp; }
+    }
+    else if (act === 'edLayerVis') { if (ed.doc.layers[i].visible === false) delete ed.doc.layers[i].visible; else ed.doc.layers[i].visible = false; }
+    else if (act === 'edSel') { edSel[i] = !edSel[i]; }
+    else if (act === 'edSelAll') { for (k = 0; k < ed.doc.components.length; ++k) edSel[k] = true; }
+    else if (act === 'edSelNone') { edSel = {}; }
+    else if (act === 'edFollow') { var c0 = ed.doc.components[i], cur = c0.followLayer === undefined ? !!c0.layer : !!c0.followLayer; if (cur) c0.followLayer = false; else delete c0.followLayer; }
+    else if (act === 'edSplit') {
+      var src = ed.doc.components[i], extra = src.shapes.splice(1);
+      for (k = 0; k < extra.length; ++k) { var nc = { id: uniq(slug(extra[k]), takenIds(ed.doc.components)), shapes: [extra[k]] }; if (src.layer) nc.layer = src.layer; ed.doc.components.push(nc); }
+    }
+    else if (act === 'edMerge') {
+      var first = -1, kill = [];
+      for (k = 0; k < ed.doc.components.length; ++k) if (edSel[k]) {
+        if (first < 0) { first = k; continue; }
+        var a = ed.doc.components[first], b = ed.doc.components[k];
+        if (b.fromArmor || b.addons) continue;   // whole-armor components are not merged
+        a.shapes = (a.shapes || []).concat(b.shapes || []);
+        if (b.rules && b.rules.length) a.rules = (a.rules || []).concat(b.rules);
+        kill.push(k);
+      }
+      for (k = kill.length - 1; k >= 0; --k) ed.doc.components.splice(kill[k], 1);
+      edSel = {};
+    }
+    else if (act === 'edRAdd') { w = ownerObj(o); (w.rules || (w.rules = [])).push({ effect: 'hidden', priority: 0, comment: '', conditions: [] }); }
+    else if (act === 'edRDel') { w = ownerObj(o); w.rules.splice(+r, 1); edRaw = {}; }
+    else if (act === 'edREffect') { rule = ruleObj(o, r); if (rule) rule.effect = g('v'); }
+    else if (act === 'edCNeg') { at = condAt(o, r, p); if (at) { if (at.c.negated) delete at.c.negated; else at.c.negated = true; } }
+    else if (act === 'edCBool') { at = condAt(o, r, p); if (at) { if (at.c[g('key')]) delete at.c[g('key')]; else at.c[g('key')] = true; } }
+    else if (act === 'edCDel') { at = condAt(o, r, p); if (at) at.list.splice(at.i, 1); edRaw = {}; }
+    else if (act === 'edCRaw') { k = o + '/' + r + '/' + p; edRaw[k] = !edRaw[k]; }
+    else if (act === 'edJson') { edShowJson = !edShowJson; }
+    else if (act === 'edToManage') { selected = ed.file; open['set:' + ed.file] = true; setPage('manage'); return; }
+    else if (act === 'edSave') {
+      var file = ed.own ? ed.file : trim(ed.file || defaultFile());
+      edMsg = { ok: false, text: 'Saving...' };
+      send({ cmd: 'editorSave', file: file, doc: edBuildDoc() });
+    }
+    else if (act === 'edPickSel') {
+      var kind = g('kind'), v = g('v');
+      edPickOpen = '';
+      if (kind === 'compLayer') { if (v) ed.doc.components[i].layer = v; else delete ed.doc.components[i].layer; }
+      else if (kind === 'bulkLayer') { for (k in edSel) if (edSel[k] && ed.doc.components[+k]) { if (v) ed.doc.components[+k].layer = v; else delete ed.doc.components[+k].layer; } }
+      else if (kind === 'ruleComp') { var cc = ed.doc.components[+v]; if (cc) (cc.rules || (cc.rules = [])).push({ effect: 'hidden', priority: 0, comment: '', conditions: [] }); }
+      else if (kind === 'cmp') { at = condAt(o, r, p); if (at) at.c.Comparison = v; }
+      else if (kind === 'gcFn') { at = condAt(o, r, p); if (at) at.c.text = v + ' == 1'; }
+      else if (kind === 'addCond' || kind === 'addPreset') {
+        rule = ruleObj(o, r);
+        var list = rule ? groupList(rule, pathArr(p)) : null;
+        if (list) {
+          if (kind === 'addPreset') { var pc = clone(PRESETS[+v].c); for (k = 0; k < pc.length; ++k) list.push(pc[k]); }
+          else if (GROUPS[v]) list.push({ condition: v, Conditions: [] });
+          else if (v === 'GameCondition') list.push({ condition: v, text: '' });
+          else { var nc2 = { condition: v }, sp = fieldSpecs(v); for (k = 0; k < sp.length; ++k) { if (sp[k].key === 'Comparison') nc2.Comparison = '=='; else if (sp[k].key === 'Numeric value') nc2['Numeric value'] = { value: 0 }; } list.push(nc2); }
+        }
+      }
+    }
+    edRender();
+  }
+  // ---- typing (the model is updated when a field is left; the page is not rebuilt, so the cursor stays)
+  function edChange(t) {
+    if (!ed) return;
+    var kind = t.getAttribute('data-ed'), g = function (n) { return t.getAttribute('data-' + n); }, v = t.value, i = +g('i');
+    var o = g('o'), r = g('r'), p = g('p'), key = g('key'), at, rule;
+    if (kind === 'layerName') { if (ed.doc.layers[i]) ed.doc.layers[i].name = trim(v) || ed.doc.layers[i].id; }
+    else if (kind === 'compId') {
+      var c = ed.doc.components[i], taken = takenIds(ed.doc.components);
+      if (c) { delete taken[c.id]; c.id = uniq(trim(v).replace(/[\/#]/g, '_') || c.id, taken); t.value = c.id; }
+    }
+    else if (kind === 'docName') { ed.doc.name = v; }
+    else if (kind === 'docFile') { ed.file = trim(v); }
+    else if (kind === 'docPrio') { var n = parseInt(v, 10); if (isFinite(n) && n !== 0) ed.doc.priority = n; else delete ed.doc.priority; }
+    else if (kind === 'rPrio') { rule = ruleObj(o, r); if (rule) { var pn = parseInt(v, 10); rule.priority = isFinite(pn) ? pn : 0; } }
+    else if (kind === 'rComment') { rule = ruleObj(o, r); if (rule) rule.comment = v; }
+    else if (kind === 'cField') { at = condAt(o, r, p); if (at) { if (trim(v) === '') delete at.c[key]; else at.c[key] = v; } }
+    else if (kind === 'cForm') {
+      at = condAt(o, r, p);
+      if (at) {
+        v = trim(v);
+        if (!v) delete at.c[key];
+        else if (v.indexOf('|') > 0) at.c[key] = { pluginName: trim(v.substring(0, v.indexOf('|'))), formID: hexId(trim(v.substring(v.indexOf('|') + 1))) };
+        else at.c[key] = { editorID: v };
+      }
+    }
+    else if (kind === 'cNum') {
+      at = condAt(o, r, p);
+      if (at) {
+        v = trim(v);
+        if (!v) delete at.c[key];
+        else if (v.charAt(0) === '{') { try { at.c[key] = JSON.parse(v); t.className = t.className.replace(' bad', ''); } catch (e) { t.className += ' bad'; } }
+        else { var f = parseFloat(v); if (isFinite(f)) at.c[key] = { value: f }; }
+      }
+    }
+    else if (kind === 'cRaw') {
+      at = condAt(o, r, p);
+      if (at) { try { var parsed = JSON.parse(v); if (parsed && typeof parsed === 'object' && parsed.condition) { at.list[at.i] = parsed; t.className = t.className.replace(' bad', ''); } else t.className += ' bad'; } catch (e2) { if (t.className.indexOf(' bad') < 0) t.className += ' bad'; } }
+    }
+  }
+  document.addEventListener('change', function (ev) { var t = ev.target; if (t && t.getAttribute && t.getAttribute('data-ed')) edChange(t); });
+  document.addEventListener('input', function (ev) { var t = ev.target; if (t && t.className && String(t.className).indexOf('pkf') >= 0) filterPicker(t); });
+
+  // ---- replies from OMR
+  window.omrReply = function (r) {
+    if (!r) return;
+    if (r.type === 'catalog') { catalog = r; }
+    else if (r.type === 'managed') { $('status').textContent = (r.on ? 'Enabled: ' : 'Disabled: ') + r.file + '.' + (r.note ? ' ' + r.note : ''); return; }
+    else if (r.type === 'pluginArmors') { pluginArmors[lc(r.plugin)] = r.armors || []; }
+    else if (r.type === 'doc') {
+      if (!r.ok) { $('status').textContent = 'Could not open ' + r.file + ': ' + r.error; return; }
+      var doc = normalize(r.doc || {});
+      ed = { file: r.copy ? '' : r.file, own: !r.copy, isNew: !!r.copy, step: 0, doc: doc };
+      if (r.copy) { doc.priority = (doc.priority || 0) + 1; doc.name = (doc.name || r.file) + ' (my copy)'; ed.file = String(r.file).replace(/\.json$/i, '') + '-copy.json'; }
+      edSel = {}; edRaw = {}; edMsg = null; edPickOpen = '';
+    }
+    else if (r.type === 'saved') {
+      if (!ed) return;
+      if (r.ok) {
+        ed.file = r.file; ed.own = true; ed.isNew = false;
+        var text = 'Saved ' + r.file + (r.loaded ? ' and loaded it.' : '. It was NOT loaded: see OpenMeshReplacer.log (a required plugin missing?).');
+        if (r.invalid && r.invalid.length) text += ' ' + r.invalid.length + ' rule(s) have a condition OMR could not read and are off: ' + r.invalid.join(', ') + ' (the log says why).';
+        edMsg = { ok: !!r.loaded && !(r.invalid && r.invalid.length), saved: !!r.loaded, text: text };
+      } else edMsg = { ok: false, text: r.error || 'Not saved.' };
+    }
+    if (page === 'editor') edRender();
+  };
+
+
+  // ------------------------------------------------------------------ clicks (one delegate; the DOM under it may be rebuilt)
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    while (t && t !== document && !(t.getAttribute && t.getAttribute('data-act'))) t = t.parentNode;
+    if (!t || t === document) return;
+    var act = t.getAttribute('data-act'), file = t.getAttribute('data-file');
+    if (act === 'page') { setPage(t.getAttribute('data-page')); return; }
+    if (act.indexOf('ed') === 0) { edClick(act, t); return; }
+    if (act === 'layer' || act === 'component') {
+      var value = t.getAttribute('data-value'), id = t.getAttribute('data-id');
+      send({ cmd: act, file: file, id: id, value: value });
+      patchSeg(act, file, id, value === 'on' ? 1 : value === 'off' ? 0 : -1);   // at once; the next update confirms
+    } else if (act === 'texture') {
+      send({ cmd: 'texture', file: file, id: t.getAttribute('data-id'), value: t.getAttribute('data-value') });
+    } else if (act === 'textureCandidate') {
+      var cid = t.getAttribute('data-id'), idx = +t.getAttribute('data-idx');
+      for (var ai = 0; state && state.armors && ai < state.armors.length; ++ai) {
+        if (state.armors[ai].file !== file) continue;
+        for (var ci = 0; ci < state.armors[ai].components.length; ++ci) {
+          var comp = state.armors[ai].components[ci];
+          if (comp.id === cid) { var cand = texInfo(comp).cands[idx]; if (cand) send({ cmd: 'textureCandidate', file: file, id: cid, candidate: cand }); }
+        }
+      }
+    } else if (act === 'rule') {
+      var on = t.className.indexOf(' on') < 0;
+      t.className = 'tog' + (on ? ' on' : '');
+      send({ cmd: 'rule', file: file, rule: t.getAttribute('data-rule-id'), enabled: on });
+    } else if (act === 'managed') {
+      send({ cmd: 'managed', file: file, on: t.getAttribute('data-on') === '1' });   // the next update shows the new state
+    } else if (act === 'toggle') {
+      var key = t.getAttribute('data-key');
+      open[key] = !open[key];
+      // 0.3.9: OMR looks for detected texture candidates only when a component is opened
+      if (open[key] && key.indexOf('comp:') === 0) {
+        var slash = key.indexOf('/'), cf = key.substring(5, slash), cid = key.substring(slash + 1);
+        for (var ai = 0; state && state.armors && ai < state.armors.length; ++ai) if (state.armors[ai].file === cf)
+          for (var ci = 0; ci < state.armors[ai].components.length; ++ci) { var cc = state.armors[ai].components[ci]; if (cc.id === cid && cc.textures && cc.textures.candidatesKnown === false) send({ cmd: 'textureCandidates', file: cf, id: cid }); }
+      }
+      if (key.indexOf('set:') === 0) { selected = key.substring(4); saveUi(); }
+      refresh(true);
+    } else if (act === 'select') {
+      selected = file; open['set:' + file] = true; saveUi(); refresh(true);
+      var el = $('set-' + file); if (el) $('pane').scrollTop = el.offsetTop - $('pane').offsetTop - 8;
+    } else if (act === 'expandAll' || act === 'collapseAll') {
+      for (var i = 0; state && state.armors && i < state.armors.length; ++i) open['set:' + state.armors[i].file] = act === 'expandAll';
+      saveUi(); refresh(true);
+    }
+  });
+  $('search').addEventListener('input', function () { query = this.value.toLowerCase().replace(/^\s+|\s+$/g, ''); refresh(true); });
+  $('bWorn').addEventListener('click', function () { onlyWorn = !onlyWorn; saveUi(); refresh(true); });
+  $('bZoomIn').addEventListener('click', function () { zoom(1); });
+  $('bZoomOut').addEventListener('click', function () { zoom(-1); });
+  $('bClose').addEventListener('click', function () { send({ cmd: 'close' }); });
+  $('bReload').addEventListener('click', function () { send({ cmd: 'reload' }); $('status').textContent = 'Reloaded the JSON files.'; });
+  $('bHotkeys').addEventListener('click', function () { send({ cmd: 'resetHotkeys' }); });
+  $('bResetWin').addEventListener('click', function () { defaultGeom(); applyGeom(); saveUi(); });
+  $('bNewMenu').addEventListener('click', function () { send({ cmd: 'menuStyle', classic: false }); $('status').textContent = 'The new menu opens after a game restart.'; });
+  document.addEventListener('keydown', function (e) {
+    if (e.keyCode === 27) { send({ cmd: 'close' }); return; }
+    if ((e.ctrlKey || e.metaKey) && (e.keyCode === 187 || e.keyCode === 107)) { zoom(1); e.preventDefault(); }
+    if ((e.ctrlKey || e.metaKey) && (e.keyCode === 189 || e.keyCode === 109)) { zoom(-1); e.preventDefault(); }
+  });
+
+  // ------------------------------------------------------------------ called by OMR
+  window.omrShow = function () { $('win').className = ''; applyGeom(); };
+  window.omrHide = function () { $('win').className = 'hidden'; drag = null; };
+  window.omrUpdate = function (s) {
+    state = s || {};
+    if (!uiLoaded) {
+      uiLoaded = true;
+      loadUi(state.ui);
+      if (!selected && state.armors) for (var i = 0; i < state.armors.length; ++i) if (state.armors[i].worn) { selected = state.armors[i].file; break; }
+      if (selected && !(state.ui && state.ui.w)) open['set:' + selected] = true;   // first ever opening: the worn set is expanded
+    }
+    refresh(false);
+  };
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,45 @@
+{
+  // Open Mesh Replacer 0.3.2 example: conjuration-style transitions (no effect shader; the armor keeps its own look).
+  // Copy the "transitions" blocks into your own definition. This file is an example only and is never loaded from
+  // Examples/. Form ids are Skyrim.esm: 3F811 SummonTargetFX (summon portal), 6DE87 SummonValorTargetFX (ghostly).
+  "omrVersion": 1,
+  "name": "Transitions example",
+  "requires": ["Blackthorn.esp"],
+  "armors": [
+    { "form": { "pluginName": "Blackthorn.esp", "formID": "81A" } }
+  ],
+
+  // every component: equip / unequip and show / hide play the summon portal
+  "transitions": {
+    "onEquip":   { "art": { "pluginName": "Skyrim.esm", "formID": "3F811" }, "revealAt": 0.333,
+                   "dissolve": { "mode": "fade", "duration": 1.5 } },
+    "onUnequip": { "art": { "pluginName": "Skyrim.esm", "formID": "3F811" } },
+    "onShow":    { "art": { "pluginName": "Skyrim.esm", "formID": "3F811" }, "revealAt": 0.333,
+                   "dissolve": { "mode": "fade", "duration": 1.5 } },
+    "onHide":    { "art": { "pluginName": "Skyrim.esm", "formID": "3F811" }, "hideAt": 0.2,
+                   "dissolve": { "mode": "fade", "duration": 1.0 } }
+  },
+
+  "layers": [
+    { "id": "lace",   "name": "Lace underlayer", "order": 1,
+      // the lace is always on: no portal for it
+      "transitions": { "onShow": false, "onHide": false } },
+    { "id": "plates", "name": "Metal plates", "order": 2,
+      // the plates burn away pixel by pixel (needs noise in the diffuse alpha), with the ghostly portal
+      "transitions": {
+        "onShow": { "art": { "pluginName": "Skyrim.esm", "formID": "6DE87" }, "revealAt": 0.25,
+                    "dissolve": { "mode": "dissolve", "duration": 1.2 } },
+        "onHide": { "art": { "pluginName": "Skyrim.esm", "formID": "6DE87" },
+                    "dissolve": { "mode": "dissolve", "duration": 1.0 } }
+      },
+      "rules": [
+        { "comment": "plates only in combat", "effect": "hidden",
+          "conditions": [ { "condition": "IsInCombat", "negated": true } ] }
+      ] }
+  ],
+
+  "components": [
+    { "id": "lace",   "layer": "lace",   "shapes": ["*lace*"] },
+    { "id": "plates", "layer": "plates", "shapes": ["*plate*"] }
+  ]
+}

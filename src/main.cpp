@@ -1,0 +1,49 @@
+// Open Mesh Replacer
+// JSON-configured layers / components on the player's worn armor (see omr/ArmorFade.h, docs/examples).
+// The armor stays equipped; only its shapes are shown or hidden.
+#include "omr/Actors.h"
+#include "omr/ArmorFade.h"
+#include "omr/BasketSpike.h"
+#include "omr/Settings.h"
+#include "omr/Underlayer.h"
+
+namespace
+{
+	void OnSKSEMessage(SKSE::MessagingInterface::Message* a_message)
+	{
+		switch (a_message->type) {
+		case SKSE::MessagingInterface::kDataLoaded:
+			OMR::ArmorFade::Install();
+			OMR::BasketSpike::Install();  // after ArmorFade: chains its PlayerCharacter::Update hook; nothing with bBasketSpike = 0
+			OMR::Underlayer::Install();   // after ArmorFade (its key handler): Underlayers/*.json, the overlap report key
+			OMR::Actors::Install();       // 0.4.5, after the definitions are loaded: Actors/*.json, Baskets/*.json; nothing with bActors = 0
+			break;
+		case SKSE::MessagingInterface::kNewGame:
+		case SKSE::MessagingInterface::kPostLoadGame:
+			OMR::ArmorFade::OnGameLoaded();
+			OMR::Actors::OnGameLoaded();  // after ArmorFade's (SkinRestore is reset there, for every actor)
+			break;
+		default:
+			break;
+		}
+	}
+}
+
+extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
+{
+	SKSE::Init(a_skse);  // log: Documents/My Games/Skyrim Special Edition/SKSE/OpenMeshReplacer.log
+
+	logger::info("{} v{}", Plugin::NAME, Plugin::VERSION.string());
+
+
+	OMR::Settings::Get().Load();
+	OMR::BasketSpike::RegisterSerialization();  // co-save callbacks, with bBasketSpike = 1 or bActors = 1
+	OMR::Actors::RegisterPapyrus();             // 0.4.5: script OMR's native functions, only with bActors = 1
+
+	auto* messaging = SKSE::GetMessagingInterface();
+	if (!messaging || !messaging->RegisterListener(OnSKSEMessage)) {
+		logger::critical("Could not register the SKSE message listener.");
+		return false;
+	}
+	return true;
+}

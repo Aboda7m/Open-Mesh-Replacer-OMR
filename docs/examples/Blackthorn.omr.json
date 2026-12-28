@@ -1,0 +1,96 @@
+{
+  // Open Mesh Replacer 0.2 example: Blackthorn Armor - Black. Comments (// and /* */) are allowed in OMR files.
+  // Install as Data/SKSE/Plugins/OpenMeshReplacer/Blackthorn.json (any file name ending in .json).
+  //
+  //   weapon drawn                  -> all layers (combat)
+  //   weapon sheathed, outdoors     -> all layers stay on
+  //   weapon sheathed, city / town  -> plates layer off, lace + leather stay
+  //   at home                       -> boots off (whatever else happens)
+  //
+  // Shape names are from the 0.1.x [Dump] log. "Blackthorn.esp" is a placeholder: replace it with the real plugin name
+  // (OMR writes Generated/<plugin>_81A.json with the real name the first time you wear the armor). formIDs are the
+  // ESL short ids from the log (FE04E81A -> 81A).
+  "omrVersion": 1,
+  "name": "Blackthorn Armor - Black",
+  "author": "Aboda7m",
+  "requires": ["Blackthorn.esp"],
+
+  "armors": [
+    { "form": { "pluginName": "Blackthorn.esp", "formID": "81A" }, "comment": "Blackthorn Armor - Black (body)" },
+    { "form": { "pluginName": "Blackthorn.esp", "formID": "A1E" }, "comment": "Blackthorn Gauntlets - Black" },
+    { "form": { "pluginName": "Blackthorn.esp", "formID": "81E" }, "comment": "Blackthorn Boots - Black" },
+    { "form": { "pluginName": "Blackthorn.esp", "formID": "A34" }, "comment": "Blackthorn Stealth Hood - Black" }
+  ],
+
+  "layers": [
+    { "id": "lace",    "name": "Lace underlayer",                "order": 1 },
+    { "id": "leather", "name": "Leather corset and skirt",       "order": 2 },
+    { "id": "plates",  "name": "Metal plates, boots, gauntlets", "order": 3 }
+  ],
+
+  "layerRules": [
+    {
+      "layer": "plates", "effect": "hidden", "priority": 30,
+      "comment": "Swimming: no metal.",
+      "conditions": [ { "condition": "IsSwimming", "requiredVersion": "1.0.0.0" } ]
+    },
+    {
+      "layer": "leather", "effect": "hidden", "priority": 30,
+      "comment": "Swimming: no leather either, only the lace.",
+      "conditions": [ { "condition": "IsSwimming", "requiredVersion": "1.0.0.0" } ]
+    },
+    {
+      "layer": "plates", "effect": "hidden", "priority": 10,
+      "comment": "Sheathed inside a city or town (also inside its inns and houses): plates off.",
+      "conditions": [
+        { "condition": "IsWeaponDrawn", "requiredVersion": "1.0.0.0", "negated": true },
+        { "condition": "OR", "requiredVersion": "1.0.0.0", "Conditions": [
+          { "condition": "LocationTreeHasKeyword", "Keyword": { "editorID": "LocTypeCity" } },
+          { "condition": "LocationTreeHasKeyword", "Keyword": { "editorID": "LocTypeTown" } }
+        ] }
+      ]
+    }
+  ],
+
+  "components": [
+    { "id": "lace_suit",      "layer": "lace",    "shapes": ["lace_suit", "lace_trim", "lace_throat", "lace_seams_front", "lace_yoke_back"] },
+    { "id": "lace_stockings", "layer": "lace",    "shapes": ["lace_stockings", "lace_stockings_top"] },
+    { "id": "lace_gloves",    "layer": "lace",    "shapes": ["gauntlets_lace"] },
+    { "id": "hood_lace",      "layer": "lace",    "shapes": ["helmet_stealth_lace"] },
+
+    { "id": "corset",         "layer": "leather", "shapes": ["bodice", "cincher", "collar"] },
+    { "id": "sleeves",        "layer": "leather", "shapes": ["arms_sleeves", "armstraps"] },
+    { "id": "belt",           "layer": "leather", "shapes": ["belt_straps", "belt_buckle"] },
+    { "id": "skirt",          "layer": "leather", "shapes": ["skirt_*", "blackthorn_smp_legs"] },
+    { "id": "gloves",         "layer": "leather", "shapes": ["gauntlets_glove", "gauntlets_straps"] },
+    { "id": "harness",        "layer": "leather", "shapes": ["harness_straps"] },
+    {
+      "id": "hood", "layer": "leather",
+      "shapes": ["helmet_stealth_hood", "helmet_stealth_lining", "helmet_stealth_leather", "helmet_stealth_seams", "blackthorn_smp_hood_body"],
+      "rules": [
+        { "effect": "hidden", "priority": 20, "comment": "Hood down inside any house, inn or dwelling (vanilla condition functions).",
+          "conditions": [ { "condition": "OR", "Conditions": [
+            { "condition": "GameCondition", "text": "GetInCurrentLocType LocTypeDwelling == 1" },
+            { "condition": "GameCondition", "text": "GetInCurrentLocType LocTypeHouse == 1" },
+            { "condition": "GameCondition", "text": "GetInCurrentLocType LocTypeInn == 1" }
+          ] } ] }
+      ]
+    },
+
+    { "id": "chest_plates",   "layer": "plates",  "shapes": ["breastplate", "backplate", "harness_buckles"] },
+    { "id": "pauldrons",      "layer": "plates",  "shapes": ["pauldron_l", "pauldron_r"] },
+    { "id": "tassets",        "layer": "plates",  "shapes": ["tassets"] },
+    { "id": "bracers",        "layer": "plates",  "shapes": ["arms_bracers", "gauntlets_plates", "gauntlets_vambrace"] },
+    { "id": "hood_metal",     "layer": "plates",  "shapes": ["helmet_stealth_metal"] },
+
+    {
+      "id": "boots", "layer": "plates", "followLayer": false,
+      "comment": "Grouped with the plates, but NOT switched with them (no barefoot in town). Hidden at home only.",
+      "shapes": ["boots_greaves", "boots_sabatons"],
+      "rules": [
+        { "effect": "hidden", "priority": 10,
+          "conditions": [ { "condition": "LocationHasKeyword", "requiredVersion": "1.0.0.0", "Keyword": { "editorID": "LocTypePlayerHouse" } } ] }
+      ]
+    }
+  ]
+}

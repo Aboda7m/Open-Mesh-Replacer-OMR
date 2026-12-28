@@ -1,0 +1,41 @@
+{
+  // Every condition style OMR 0.2.1 understands. Copy the ones you need into a rule's "conditions" list.
+  // Full lists, written at every game start:
+  //   Data/SKSE/Plugins/OpenMeshReplacer/Generated/OMRConditions.json   (OAR names, with their fields)
+  //   Data/SKSE/Plugins/OpenMeshReplacer/Generated/GameConditions.json  (every vanilla condition function + params)
+  "examples": [
+    { "condition": "IsSwimming" },
+    { "condition": "IsSneaking", "negated": true },
+    { "condition": "IsWeaponDrawn" },
+    { "condition": "IsInInterior" },
+    { "condition": "IsFemale" },
+
+    { "condition": "HasKeyword", "Keyword": { "editorID": "ActorTypeNPC" } },
+    { "condition": "IsWornHasKeyword", "Keyword": { "editorID": "ArmorHeavy" } },
+    { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypePlayerHouse" } },
+    { "condition": "LocationTreeHasKeyword", "Keyword": { "editorID": "LocTypeCity" }, "comment": "OMR: also parent locations" },
+
+    { "condition": "IsRace", "Race": { "pluginName": "Skyrim.esm", "formID": "13746" } },
+    { "condition": "IsInFaction", "Faction": { "editorID": "PlayerFaction" } },
+    { "condition": "IsWorn", "Form": { "pluginName": "Skyrim.esm", "formID": "12E49" } },
+    { "condition": "IsInLocation", "Location": { "editorID": "WhiterunLocation" } },
+    { "condition": "CurrentWeather", "Weather": { "editorID": "SkyrimStormSnow" } },
+    { "condition": "IsMenuOpen", "Menu name": "InventoryMenu" },
+
+    { "condition": "Level", "Comparison": ">=", "Numeric value": { "value": 20 } },
+    { "condition": "CurrentGameTime", "Comparison": ">=", "Numeric value": { "value": 20 }, "comment": "after 20:00" },
+    { "condition": "FactionRank", "Faction": { "editorID": "CompanionsFaction" }, "Comparison": ">=", "Numeric value": { "value": 1 } },
+
+    { "condition": "OR", "Conditions": [ { "condition": "IsSwimming" }, { "condition": "IsInInterior" } ] },
+    { "condition": "XOR", "Conditions": [ { "condition": "IsSneaking" }, { "condition": "IsWeaponDrawn" } ] },
+    { "condition": "PLAYER", "Conditions": [ { "condition": "IsInCombat" } ], "comment": "evaluated on the player" },
+
+    { "condition": "GameCondition", "text": "GetInCurrentLocType LocTypeDwelling == 1" },
+    { "condition": "GameCondition", "text": "IsInDialogueWithPlayer == 1" },
+    { "condition": "GameCondition", "text": "GetActorValuePercent Health < 0.3" },
+    { "condition": "GameCondition", "function": "GetIsID", "params": [ { "pluginName": "Skyrim.esm", "formID": "7" } ],
+      "Comparison": "==", "Numeric value": { "value": 1 }, "comment": "is the player (0x7)" },
+    { "condition": "GameCondition", "function": "WornHasKeyword", "params": [ "ArmorCuirass" ] },
+    { "condition": "GameCondition", "function": "GetInWorldspace", "params": [ { "editorID": "Tamriel" } ] }
+  ]
+}

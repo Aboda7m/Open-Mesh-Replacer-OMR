@@ -1,0 +1,42 @@
+{
+  // Open Mesh Replacer 0.3.3 example: texture sets per component. Example only, never loaded from Examples/.
+  // Copy the parts you need into your definition in Data/SKSE/Plugins/OpenMeshReplacer/.
+  //
+  // A component with its own "textureSets" shows only those in the menu (no detected variants), unless it says
+  // "detectTextures": true. Paths and form ids here are placeholders: Generated/<plugin>_<id>.json lists each
+  // shape's "currentTextures" to start from.
+  "omrVersion": 1,
+  "name": "Texture sets example",
+  "requires": ["Blackthorn.esp"],
+  "armors": [ { "form": { "pluginName": "Blackthorn.esp", "formID": "81A" } } ],
+
+  // also play the summon portal when the plates come and go (no effect shader)
+  "transitions": {
+    "onShow": { "art": { "pluginName": "Skyrim.esm", "formID": "3F811" }, "revealAt": 0.333, "dissolve": { "mode": "fade", "duration": 1.5 } },
+    "onHide": { "art": { "pluginName": "Skyrim.esm", "formID": "3F811" }, "hideAt": 0.2, "dissolve": { "mode": "fade", "duration": 1.0 } }
+  },
+
+  "layers": [ { "id": "plates", "name": "Metal plates", "order": 1 } ],
+  "components": [
+    { "id": "chest_plates", "layer": "plates", "shapes": ["breastplate", "backplate", "harness_buckles"],
+      "textureSets": [
+        // per shape by name: breastplate_d -> breastplate_black_d, backplate_d -> backplate_black_d;
+        // harness_buckles has no *_black file, so it keeps its own textures
+        { "id": "black", "name": "Black", "variant": "black" },
+
+        // exact files, one entry per shape (only the slots given change)
+        { "id": "gold", "name": "Gold", "shapes": ["breastplate"],
+          "textures": { "diffuse": "BlackthornArmor\\breastplate_gold_d.dds", "normal": "BlackthornArmor\\breastplate_gold_n.dds" } },
+        { "id": "gold", "name": "Gold", "shapes": ["backplate"],
+          "textures": { "diffuse": "BlackthornArmor\\backplate_gold_d.dds" } },
+
+        // automatic: a TXST record while in a city
+        { "id": "city", "name": "Dark in towns", "priority": 10,
+          "txst": { "pluginName": "Blackthorn.esp", "formID": "A40" },
+          "conditions": [ { "condition": "LocationTreeHasKeyword", "Keyword": { "editorID": "LocTypeCity" } } ] }
+      ] },
+
+    // no "textureSets": the menu shows the variants OMR detects for this component's shapes
+    { "id": "gauntlets", "layer": "plates", "shapes": ["gauntlet*"] }
+  ]
+}

@@ -1,0 +1,33 @@
+{
+  // Open Mesh Replacer 0.3.5 example: delays. Example only, never loaded from Examples/.
+  // Only the "delays" block and the two "delay" keys are new; the rest is an ordinary definition. To use delays in your
+  // own file, copy just those parts into it.
+  "omrVersion": 1,
+  "name": "Delays example",
+  "requires": ["Blackthorn.esp"],
+  "armors": [ { "form": { "pluginName": "Blackthorn.esp", "formID": "81A" } } ],
+
+  "layers": [
+    { "id": "leather", "name": "Leather", "order": 1,
+      "rules": [ { "comment": "off at home", "conditions": [ { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypePlayerHouse" } } ] } ] },
+    { "id": "plates", "name": "Metal plates", "order": 2, "visible": false,
+      "rules": [ { "comment": "on in combat", "effect": "visible", "conditions": [ { "condition": "IsInCombat" } ] } ],
+      // NEW: the plates linger 3 s after combat ends (always, no conditions)
+      "delay": { "seconds": 3, "when": "hide" } }
+  ],
+
+  "components": [
+    { "id": "corset", "layer": "leather", "shapes": ["corset*"] },
+    { "id": "plates", "layer": "plates", "shapes": ["*plate*"] },
+    // NEW: the boots come off last at home
+    { "id": "boots", "layer": "leather", "shapes": ["boots*"],
+      "delay": { "seconds": 9, "when": "hide",
+                 "conditions": [ { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypePlayerHouse" } } ] } }
+  ],
+
+  // NEW: everything else waits 5 s after entering your own house before it comes off
+  "delays": [
+    { "comment": "at home: keep the armor on for 5 s", "seconds": 5, "when": "hide",
+      "conditions": [ { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypePlayerHouse" } } ] }
+  ]
+}

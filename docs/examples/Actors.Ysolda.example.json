@@ -1,0 +1,64 @@
+// OMR 0.4.5: one named NPC as the target of a rule file (docs/npcs.md). Ysolda of Whiterun is the example.
+// Copy to Data/SKSE/Plugins/OpenMeshReplacer/Actors/ under any name ending in .json, with bActors = 1 in
+// OpenMeshReplacer.ini ([Actors], the default). Rule files are read at game start and by "Read files again" on the
+// menu's Actors page.
+//
+// The target: scope "npcs" (anyone but you) narrowed by a condition on the actor's base form.
+//   Ysolda: base 00013BAB in Skyrim.esm (console: click her, the line reads  RefID: (0001a69a) | BaseID: (00013bab)).
+//   Another NPC: click it in the console and put its BaseID here, with the plugin that adds it. This works for unique
+//   NPCs. Levelled ones (guards, soldiers, bandits: ids that begin with FF) have no fixed base; choose those by faction
+//   or keyword instead (IsInFaction, HasKeyword).
+//   Several NPCs in one file: wrap the IsActorBase lines in { "condition": "OR", "Conditions": [ ... ] }.
+//
+// You do not need this file for your armour definitions to show on her: a definition acts on everyone who wears its
+// armour (unless it says "appliesTo": "player"). This file is for behaviour beyond what the armour's definition does.
+// The other way to give one NPC behaviour of her own needs no file at all: the menu's Actors page, "Who is near",
+// Manage (choices per part, layer and component, and rules of her own in User/Actors.json).
+// To keep a definition to her alone, as a top-level key of the definition file:
+//   "appliesTo": "npcs",
+//   "actors": { "scope": "npcs", "conditions": [ { "condition": "IsActorBase", "Actor base": { "pluginName": "Skyrim.esm", "formID": "13BAB" } } ] }
+{
+  "name": "Ysolda",
+  "category": "appearance",
+  "priority": 10,
+  "target": {
+    "scope": "npcs",
+    "conditions": [
+      { "condition": "IsActorBase", "Actor base": { "pluginName": "Skyrim.esm", "formID": "13BAB" } }
+    ]
+  },
+  "rules": [
+    // A test you can switch from where you stand: while YOU sneak, her body armour is hidden (she still wears it) and
+    // her skin is shown under it. Stand up and it is back. Remove this rule when it has done its job.
+    {
+      "id": "test-while-i-sneak",
+      "when": [
+        { "condition": "PLAYER", "Conditions": [ { "condition": "IsSneaking" } ] }
+      ],
+      "do": [
+        { "action": "hide", "pieces": { "parts": [ "top" ] } }
+      ]
+    },
+    // Helmet, gloves and boots off while she is in a town and not fighting.
+    {
+      "id": "at-ease-in-town",
+      "when": [
+        { "condition": "OR", "Conditions": [
+          { "condition": "LocationTreeHasKeyword", "Keyword": { "editorID": "LocTypeCity" } },
+          { "condition": "LocationTreeHasKeyword", "Keyword": { "editorID": "LocTypeTown" } } ] },
+        { "condition": "IsInCombat", "negated": true }
+      ],
+      "delay": { "seconds": 2 },
+      "do": [
+        { "action": "hide", "pieces": { "parts": [ "head", "hands", "feet" ] } }
+      ]
+    }
+    // A layer or component of an armour definition, for her only.
+    // Put a comma after the rule before this one, and your own file name and ids here:
+    // {
+    //   "id": "no-chainmail",
+    //   "when": [ { "condition": "IsInCombat", "negated": true } ],
+    //   "do": [ { "action": "components", "definition": "YourArmour.json", "set": { "chainmail": false } } ]
+    // }
+  ]
+}

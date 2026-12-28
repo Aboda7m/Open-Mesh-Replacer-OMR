@@ -1,0 +1,60 @@
+{
+  // Open Mesh Replacer 0.4.1 example: what undressing into the anchored Flower Basket takes off, by place.
+  // Example only, never loaded from Examples/. Only "basket" is new; copy it into your own definition.
+  // Needs [BasketSpike] bBasketSpike = 1 (sneak + activate a dropped Flower Basket to anchor it, then activate it).
+  "omrVersion": 1,
+  "name": "Basket example",
+  "requires": ["Blackthorn.esp"],
+  "armors": [ { "form": { "pluginName": "Blackthorn.esp", "formID": "81A" } } ],
+
+  "layers": [
+    { "id": "plate",   "name": "Plate",   "order": 1 },
+    { "id": "leather", "name": "Leather", "order": 2 },
+    { "id": "lace",    "name": "Lace",    "order": 3 }
+  ],
+
+  "components": [
+    { "id": "diadem",     "layer": "plate",   "shapes": ["helmet_diadem*"] },               // guessed part: head
+    { "id": "pauldrons",  "layer": "plate",   "shapes": ["pauldron*"] },                    // guessed: top
+    { "id": "boots",      "layer": "leather", "shapes": ["boots*"] },                       // guessed: feet
+    { "id": "gloves",     "layer": "leather", "shapes": ["gauntlets*"] },                   // guessed: hands
+    { "id": "corset",     "layer": "leather", "shapes": ["bodice", "cincher"] },            // guessed: top
+    { "id": "skirt",      "layer": "leather", "shapes": ["skirt*"] },                       // guessed: bottom
+    { "id": "lace_suit",  "layer": "lace",    "shapes": ["lace_suit", "lace_trim"], "undress": "top" },
+    { "id": "stockings",  "layer": "lace",    "shapes": ["lace_stockings*"], "undress": "bottom" },
+    { "id": "throat_gem", "layer": "lace",    "shapes": ["throat_gem*"], "undress": false }  // never comes off
+  ],
+
+  // "basket": a list of profiles. The FIRST profile whose "conditions" are true decides (no "conditions" = always,
+  // so put it last). No profile applies, or no "basket" key at all: everything that can come off goes in the basket.
+  // Each profile:
+  //   "take": { "layers": [...], "components": [...], "parts": [...] }  only what it names comes off
+  //           (left out: everything)
+  //   "keep": { same keys }                                               stays on even when "take" names it
+  // A component matches by its layer id, its own id, or its undress part (head / hands / feet / top / bottom / custom).
+  // Never taken, whatever the profile: "undress": false, the player's Always show / Always hide, hidden pieces.
+  // The parts still come off in the definition's "undress" order (head, hands, feet, top, bottom without a block).
+  "basket": [
+    {
+      "id": "bath", "name": "Bath",
+      // a bathhouse: vanilla Skyrim has no bath keyword. Use your bath mod's location (or its keyword with
+      // LocationHasKeyword). This one is a placeholder: replace it.
+      "conditions": [ { "condition": "IsInLocation", "Location": { "editorID": "YourBathhouseLocation" } } ]
+      // no "take", no "keep": everything comes off
+    },
+    {
+      "id": "home", "name": "At home",
+      "conditions": [ { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypePlayerHouse" } } ],
+      "keep": { "layers": ["lace"] }               // armour and leather off, the lace stays on
+    },
+    {
+      "id": "inn", "name": "At the inn",
+      "conditions": [ { "condition": "LocationHasKeyword", "Keyword": { "editorID": "LocTypeInn" } } ],
+      "take": { "parts": ["head", "hands", "feet"] }   // only diadem, gloves and boots
+    },
+    {
+      "id": "elsewhere", "name": "Travelling",
+      "take": { "layers": ["plate"] }              // no conditions: everywhere else, only the plate
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  // Open Mesh Replacer 0.3.4 example: a many-piece outfit worn as ONE item. Example only, never loaded from Examples/.
+  // "CoolOutfit.esp" and the form ids are placeholders: put in the outfit's real plugin and items (xEdit or the
+  // OMR Generated/ templates show them). The outfit's own mod is not changed.
+  "omrVersion": 1,
+  "name": "Cool Outfit (one item)",
+  "requires": ["CoolOutfit.esp"],
+
+  // the carrier: the item the player equips (here the cuirass); it also gets the definition
+  "armors": [ { "form": { "pluginName": "CoolOutfit.esp", "formID": "801" }, "comment": "Cuirass (carrier)" } ],
+
+  "bundle": {
+    "members": [
+      { "form": { "pluginName": "CoolOutfit.esp", "formID": "802" }, "component": "helm",      "layer": "combat" },
+      { "form": { "pluginName": "CoolOutfit.esp", "formID": "803" }, "component": "pauldrons", "layer": "combat" },
+      { "form": { "pluginName": "CoolOutfit.esp", "formID": "804" }, "component": "cape",      "layer": "travel" },
+      { "form": { "pluginName": "CoolOutfit.esp", "formID": "805" }, "component": "belt" },
+      { "form": { "pluginName": "CoolOutfit.esp", "formID": "806" }, "component": "boots" },
+      { "form": { "pluginName": "CoolOutfit.esp", "formID": "807" }, "component": "gloves" }
+    ],
+    "stats": { "armorRating": "sum", "weight": "sum", "value": "carrier", "keywords": "merge" }
+  },
+
+  "layers": [
+    { "id": "combat", "name": "Combat pieces", "order": 1, "visible": false,
+      "rules": [ { "comment": "weapon drawn", "effect": "visible", "conditions": [ { "condition": "IsWeaponDrawn" } ] } ] },
+    { "id": "travel", "name": "Travel cape", "order": 2,
+      "rules": [ { "comment": "no cape indoors", "conditions": [ { "condition": "IsInInterior" } ] } ] }
+  ],
+
+  // optional: finer parts by shape name, or a whole member with "fromArmor" (here the cuirass's own meshes)
+  "components": [
+    { "id": "cuirass", "fromArmor": { "pluginName": "CoolOutfit.esp", "formID": "801" } },
+    { "id": "cape", "layer": "travel", "fromArmor": { "pluginName": "CoolOutfit.esp", "formID": "804" },
+      "physics": { "file": "SKSE\\Plugins\\hdtSkinnedMeshConfigs\\CoolOutfitCape.xml", "priority": 5 } }
+  ],
+
+  // the summon portal when the combat pieces come and go
+  "transitions": {
+    "onShow": { "art": { "pluginName": "Skyrim.esm", "formID": "3F811" }, "revealAt": 0.333 },
+    "onHide": { "art": { "pluginName": "Skyrim.esm", "formID": "3F811" } }
+  }
+}
