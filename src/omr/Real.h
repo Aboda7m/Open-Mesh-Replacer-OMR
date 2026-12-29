@@ -4,10 +4,11 @@
 
 #include <nlohmann/json.hpp>
 
+#include <functional>
 #include <string>
 #include <vector>
 
-// 0.5.3 real undressing, for the player: what the basket took off is also UNEQUIPPED, so other mods see bare slots.
+// 0.5.3 real undressing, for the player (NPCs: at the end of this file): what the basket took off is also UNEQUIPPED, so other mods see bare slots.
 //
 // The visual sequence (omr/ArmorFade) runs as always. When it has ended, every item of which nothing is left on is
 // unequipped here and written into the ledger (Baskets::LedgerEntry, co-save record LEDG, kept by omr/Actors).
@@ -19,7 +20,6 @@
 //    wants it on.
 //  - The basket is lost, or "Get everything back" in the menu: put back on where its slots are free, else only let go.
 //  - An item that is a quest object is never unequipped; it stays a visual one.
-// NPCs are not here: what they take off stays visual.
 namespace OMR::Real
 {
 	struct Item
@@ -47,7 +47,8 @@ namespace OMR::Real
 	[[nodiscard]] bool              Holds(RE::FormID a_basket);
 	[[nodiscard]] std::vector<Item> In(RE::FormID a_basket);  // 0: every basket
 	// This equip / unequip event is OMR's own doing (no "onEquip" / "onUnequip" portal for it).
-	[[nodiscard]] bool              Ours(RE::FormID a_item);
+	[[nodiscard]] bool              Ours(RE::FormID a_item);                      // the player's
+	[[nodiscard]] bool              Ours(RE::FormID a_actor, RE::FormID a_item);
 	// Everything back, of one basket or (0) of all of them; done in the next Update.
 	void Back(RE::FormID a_basket, const char* a_why);
 	[[nodiscard]] std::string PileKey(int a_serial);
@@ -58,4 +59,49 @@ namespace OMR::Real
 	[[nodiscard]] std::vector<Baskets::LedgerEntry> Ledger();
 	void SetLedger(std::vector<Baskets::LedgerEntry> a_entries);  // a load; settled with what is worn in the next Update
 	void Clear();
+
+	// ── 0.5.4: NPCs ─────────────────────────────────────────────────────────────────────────────────────────────
+	// The same, for whoever omr/Actors undresses for real: a basket, or a script's OMR.Undress(..., "real"). What an NPC wore
+	// is in the ledger, item by item, and exactly that goes back on. Outfits are neither read nor changed.
+	//  - An entry lives as long as the undress session. When that ends, for whatever reason, the item is given back: with a
+	//    dress clip when there is one, else at once, and when the NPC is not there (unloaded, a load), as soon as it is again.
+	//  - The entry goes only when the item is seen worn; a request the engine swallowed is made again.
+	//  - The NPC puts it on by itself (its AI may): off again, three times in a row at most; then it keeps it.
+	// All of it from omr/Actors' tick (and the co-save callbacks), like the rest of that module's state.
+	struct NpcItem
+	{
+		RE::FormID  item = 0;
+		std::string part;
+		std::string key;           // PileKey: names it in a dress step
+		bool        back = false;  // on its way back on
+	};
+	struct NpcNews
+	{
+		enum class What
+		{
+			kOff,     // seen unequipped
+			kNotOff,  // could not be unequipped: it is only hidden, as with "visual"
+			kKeeps,   // the NPC wears it again, whatever OMR does
+			kLost,    // no longer carried
+			kOn       // it was asked to go back on, or no longer has to: what lies in the basket for it goes
+		};
+		What                     what;
+		RE::FormID               actor = 0;
+		RE::FormID               item  = 0;
+		std::vector<std::string> keys;  // omr/Drop's
+	};
+	bool NpcTakeOff(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::string& a_claimant, const std::string& a_part, std::vector<std::string> a_keys, std::string& a_why);
+	void NpcBack(RE::FormID a_actor, const char* a_why);  // give everything back
+	void NpcForget(RE::FormID a_actor, std::vector<std::string>* a_keys = nullptr);  // it died: its things are in its inventory
+	// a_held: a dress step has not come to this item (its key) yet.
+	std::vector<NpcNews> NpcUpdate(float a_delta, const std::function<bool(RE::FormID, const std::string&)>& a_held);
+	[[nodiscard]] bool                 NpcHas(RE::FormID a_actor);      // something of it is off, or on its way off or back
+	[[nodiscard]] bool                 NpcWaiting(RE::FormID a_actor);  // ... on its way off
+	[[nodiscard]] bool                 NpcDressing(RE::FormID a_actor); // ... on its way back
+	[[nodiscard]] bool                 NpcHolds(RE::FormID a_actor, RE::FormID a_item);
+	[[nodiscard]] bool                 NpcKeeps(RE::FormID a_actor, const std::string& a_dropKey);  // this pile is one of a really unequipped item
+	[[nodiscard]] std::vector<NpcItem> NpcItems(RE::FormID a_actor);
+	[[nodiscard]] std::vector<RE::FormID> NpcActors();
+	[[nodiscard]] Baskets::Ledger      NpcLedger();
+	void                               SetNpcLedger(const Baskets::Ledger& a_ledger);  // a load: everyone in it gets dressed (sessions are not saved)
 }

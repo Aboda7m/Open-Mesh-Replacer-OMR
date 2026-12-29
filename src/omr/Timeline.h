@@ -53,6 +53,7 @@ namespace OMR::Timeline
 		std::string event;
 		bool        animated = false;
 		float       take = 0.0f, drop = 0.0f, duration = 0.0f;
+		bool        real   = false;   // 0.5.4: its keys are items to be equipped again (Track::Dress), not units
 		int         place  = -1;      // in the basket
 		unsigned    basket = 0;
 		// state
@@ -180,6 +181,22 @@ namespace OMR::Timeline
 			return out;
 		}
 
+		// 0.5.4: items that were really unequipped are no units any more (nothing of them is worn). They come back with dress
+		// steps too: by part, their keys. The host equips an item as soon as no step holds its key (Holds).
+		void Dress(std::map<std::string, std::vector<std::string>> a_parts, const std::vector<std::string>& a_order)
+		{
+			const auto before = _steps.size();
+			Queue(a_parts, a_order, true);
+			for (auto i = before; i < _steps.size(); ++i) {
+				_steps[i].real = true;
+			}
+		}
+		// A dress step that has not come to its "take" yet has this key.
+		[[nodiscard]] bool Holds(const std::string& a_key) const
+		{
+			return std::ranges::any_of(_steps, [&](const Step& a_step) { return a_step.dress && !a_step.taken && std::ranges::find(a_step.keys, a_key) != a_step.keys.end(); });
+		}
+
 		// These were put on a moment ago ("onEquip"): the shown ones are hidden until the portal is open. True: any.
 		bool Equip(const std::vector<std::string>& a_keys, float a_delay)
 		{
@@ -295,6 +312,13 @@ namespace OMR::Timeline
 				std::ranges::reverse(order);
 			}
 			for (const auto& part : order) {
+				if (a_dress) {  // a part that is partly an item to be equipped, partly only hidden pieces: one clip
+					const auto same = std::ranges::find_if(_steps, [&](const Step& a_step) { return a_step.real && !a_step.begun && a_step.part == part; });
+					if (same != _steps.end()) {
+						same->keys.insert(same->keys.end(), a_parts[part].begin(), a_parts[part].end());
+						continue;
+					}
+				}
 				Step step;
 				step.dress = a_dress;
 				step.part  = part;

@@ -65,13 +65,60 @@ namespace OMR::Baskets
 		bool operator==(const Selection&) const = default;
 	};
 
+	// 0.5.4 "undressMode": how a basket undresses you, and how it undresses NPCs.
+	//   "real"                                    the form of 0.5.3: you for real, NPCs visually (files were written with that promise)
+	//   { "everyone": "real" }                    both
+	//   { "player": "real", "npcs": "visual" }    each; one that is missing is as "everyone" says, else visual
+	struct How
+	{
+		Mode player = Mode::kVisual;
+		Mode npcs   = Mode::kVisual;
+		bool operator==(const How&) const = default;
+	};
+	// False: something in it cannot be read (that part is visual).
+	[[nodiscard]] inline bool ReadHow(const nlohmann::json& a_value, How& a_out)
+	{
+		a_out           = {};
+		const auto word = [](const nlohmann::json& a_word, Mode& a_to) {
+			const auto text = a_word.is_string() ? Claims::Lower(a_word.get<std::string>()) : std::string("?");
+			a_to            = text == "real" ? Mode::kReal : Mode::kVisual;
+			return text == "real" || text == "visual";
+		};
+		if (!a_value.is_object()) {
+			return word(a_value, a_out.player);
+		}
+		bool ok = false, bad = false;
+		if (const auto it = a_value.find("everyone"); it != a_value.end()) {
+			ok         = true;
+			bad        = !word(*it, a_out.player);
+			a_out.npcs = a_out.player;
+		}
+		if (const auto it = a_value.find("player"); it != a_value.end()) {
+			ok  = true;
+			bad = !word(*it, a_out.player) || bad;
+		}
+		if (const auto it = a_value.find("npcs"); it != a_value.end()) {
+			ok  = true;
+			bad = !word(*it, a_out.npcs) || bad;
+		}
+		return ok && !bad;
+	}
+	[[nodiscard]] inline nlohmann::json WriteHow(const How& a_how)
+	{
+		const auto word = [](Mode a_mode) { return a_mode == Mode::kReal ? "real" : "visual"; };
+		if (a_how.player == a_how.npcs) {
+			return { { "everyone", word(a_how.player) } };
+		}
+		return { { "player", word(a_how.player) }, { "npcs", word(a_how.npcs) } };
+	}
+
 	// Baskets/*.json
 	struct Config
 	{
 		std::string              id;
 		std::string              name;
 		std::string              file;
-		Mode                     mode            = Mode::kVisual;  // "undressMode": missing = visual
+		How                      how;                              // "undressMode": missing = visual
 		Access                   access          = Access::kAnyone;
 		int                      priority        = 0;
 		Selection                what;                             // "take" / "keep"
@@ -141,11 +188,8 @@ namespace OMR::Baskets
 		config.name = config.id;
 		text("name", config.name);
 		if (const auto it = a_root.find("undressMode"); it != a_root.end()) {
-			const auto value = it->is_string() ? Claims::Lower(it->get<std::string>()) : std::string("?");
-			if (value == "real") {
-				config.mode = Mode::kReal;
-			} else if (value != "visual") {
-				a_problems.push_back(a_file + ": \"undressMode\" is \"visual\" (default) or \"real\"; read as visual");
+			if (!ReadHow(*it, config.how)) {
+				a_problems.push_back(a_file + ": \"undressMode\" is \"visual\" (default), \"real\" (you only), or { \"everyone\" / \"player\" / \"npcs\": \"visual\" or \"real\" }; what cannot be read is visual");
 			}
 		}
 		if (const auto it = a_root.find("access"); it != a_root.end()) {
@@ -284,7 +328,7 @@ namespace OMR::Baskets
 	}
 
 	// What the menu's editor changed, put into the file's JSON (a new file: an empty object). Keys it does not edit
-	// ("id", "undressMode", "priority", "match", "slots", anything unknown) stay as they are.
+	// ("id", "priority", "match", "slots", anything unknown) stay as they are.
 	[[nodiscard]] inline nlohmann::json EditConfig(nlohmann::json a_file, const nlohmann::json& a_edit)
 	{
 		if (!a_file.is_object()) {
@@ -295,6 +339,19 @@ namespace OMR::Baskets
 		}
 		if (const auto it = a_edit.find("access"); it != a_edit.end() && it->is_string()) {
 			a_file["access"] = it->get<std::string>() == "owner" ? "owner" : "anyone";
+		}
+		if (const auto it = a_edit.find("undressMode"); it != a_edit.end()) {  // only when it says something else than the file: the old form stays as written
+			How now, wanted;
+			if (const auto old = a_file.find("undressMode"); old != a_file.end()) {
+				static_cast<void>(ReadHow(*old, now));
+			}
+			if (ReadHow(*it, wanted) && wanted != now) {
+				if (wanted == How{}) {
+					a_file.erase("undressMode");
+				} else {
+					a_file["undressMode"] = WriteHow(wanted);
+				}
+			}
 		}
 		if (const auto it = a_edit.find("combat"); it != a_edit.end() && it->is_boolean()) {
 			a_file["interrupt"] = it->get<bool>() ? nlohmann::json::array({ "combat" }) : nlohmann::json::array();
@@ -353,6 +410,8 @@ namespace OMR::Baskets
 		std::string   name;
 		std::string   colour;  // a tag for the menu, "" none
 		std::string   config;  // as Basket::config, but never kAsGroup
+		std::int8_t   mode    = -1;  // 0.5.4: how you undress, for its baskets without a choice of their own (as Basket::mode)
+		std::int8_t   npcMode = -1;  // ... and NPCs
 		bool          operator==(const Group&) const = default;
 	};
 
@@ -361,13 +420,14 @@ namespace OMR::Baskets
 	{
 		std::uint32_t ref      = 0;   // the anchored reference
 		std::string   config;         // the config id the user chose for it, or kAutomatic, kArmourPlan, kEverything
-		std::int8_t   mode     = -1;  // the user's choice for it: -1 the config's, 0 visual, 1 real
+		std::int8_t   mode     = -1;  // how YOU undress into it: -1 no choice (its group's, else the file's), 0 visual, 1 real
 		std::uint32_t owner    = 0;   // an actor, or 0
 		std::uint32_t occupant = 0;   // whose clothes are in it now, or 0 (visual sessions: not saved)
 		std::string   name;           // the player's name for it; "" = none
 		std::string   place;          // where it stands (the cell or location, as last seen): it may not be loaded when the menu asks
 		std::string   colour;         // 0.5.1: a tag for the menu; "" = its group's
 		std::uint32_t group    = 0;   // 0.5.1: the group it is in, or 0
+		std::int8_t   npcMode  = -1;  // 0.5.4: how NPCs undress into it (as mode). "Everyone" is no value of its own: both are set
 		bool          operator==(const Basket&) const = default;
 	};
 
@@ -482,6 +542,7 @@ namespace OMR::Baskets
 			if (FindGroup(a_group)) {
 				basket.group  = a_group;
 				basket.config = kAsGroup;
+				basket.mode   = basket.npcMode = -1;
 			}
 		}
 		void RemoveGroup(std::uint32_t a_id)
@@ -502,6 +563,19 @@ namespace OMR::Baskets
 			}
 			const auto* group = FindGroup(basket->group);
 			return group ? group->config : std::string();
+		}
+		// 0.5.4: how you (or a_npc: NPCs) undress into it: its own choice, else its group's. -1: neither says; the file does.
+		[[nodiscard]] std::int8_t ModeOf(std::uint32_t a_ref, bool a_npc) const
+		{
+			const auto* basket = Find(a_ref);
+			if (!basket) {
+				return -1;
+			}
+			if (const auto own = a_npc ? basket->npcMode : basket->mode; own >= 0) {
+				return own;
+			}
+			const auto* group = FindGroup(basket->group);
+			return group ? (a_npc ? group->npcMode : group->mode) : std::int8_t{ -1 };
 		}
 
 		// What happens when a_actor activates the anchored basket a_ref. a_commanded: the actor is doing
@@ -586,6 +660,8 @@ namespace OMR::Baskets
 				const auto* group = FindGroup(a_basket.group);
 				a_basket.config   = group ? group->config : std::string();
 			}
+			a_basket.mode    = ModeOf(a_basket.ref, false);  // (goes on as it was)
+			a_basket.npcMode = ModeOf(a_basket.ref, true);
 			a_basket.group = 0;
 		}
 
@@ -655,7 +731,9 @@ namespace OMR::Baskets
 	// (a_real says which actors those are): a visual session is not saved, its actor is simply dressed after a load.
 	// v2 (0.5.1): the basket's name and place. v1 is still read.
 	// v3 (0.5.1): its colour tag and group, and after the baskets the groups. v1 and v2 are still read.
-	constexpr std::uint32_t kBookVersion = 3;
+	// v4 (0.5.4): how NPCs undress into it, and both choices for a group. v1 to v3 are still read: a choice made there
+	// was made when only the player could be undressed for real, so for NPCs it becomes "visually", never "really".
+	constexpr std::uint32_t kBookVersion = 4;
 
 	[[nodiscard]] inline std::vector<std::uint8_t> EncodeBook(const std::vector<Basket>& a_list, const std::set<std::uint32_t>& a_real = {}, const std::vector<Group>& a_groups = {})
 	{
@@ -671,6 +749,7 @@ namespace OMR::Baskets
 			out.Put(basket.place);
 			out.Put(basket.colour);
 			out.Put(basket.group);
+			out.Put(basket.npcMode);
 		}
 		out.Put(static_cast<std::uint32_t>(a_groups.size()));
 		for (const auto& group : a_groups) {
@@ -678,6 +757,8 @@ namespace OMR::Baskets
 			out.Put(group.name);
 			out.Put(group.colour);
 			out.Put(group.config);
+			out.Put(group.mode);
+			out.Put(group.npcMode);
 		}
 		return out.Data();
 	}
@@ -697,6 +778,7 @@ namespace OMR::Baskets
 		if (!in.Get(count) || count > 4096) {
 			return false;
 		}
+		const auto choice = [](std::int8_t& a_mode) { a_mode = a_mode < -1 || a_mode > 1 ? std::int8_t{ -1 } : a_mode; };
 		std::vector<Basket> list;
 		for (std::uint32_t i = 0; i < count; ++i) {
 			Basket basket;
@@ -709,8 +791,13 @@ namespace OMR::Baskets
 			if (a_version >= 3 && (!in.Get(basket.colour) || !in.Get(basket.group))) {
 				return false;
 			}
-			if (basket.mode < -1 || basket.mode > 1) {
-				basket.mode = -1;
+			if (a_version >= 4 && !in.Get(basket.npcMode)) {
+				return false;
+			}
+			choice(basket.mode);
+			choice(basket.npcMode);
+			if (a_version < 4 && basket.mode >= 0) {
+				basket.npcMode = 0;
 			}
 			list.push_back(std::move(basket));
 		}
@@ -724,6 +811,11 @@ namespace OMR::Baskets
 				if (!in.Get(group.id) || !in.Get(group.name) || !in.Get(group.colour) || !in.Get(group.config)) {
 					return false;
 				}
+				if (a_version >= 4 && (!in.Get(group.mode) || !in.Get(group.npcMode))) {
+					return false;
+				}
+				choice(group.mode);
+				choice(group.npcMode);
 				groups.push_back(std::move(group));
 			}
 		}
@@ -740,7 +832,7 @@ namespace OMR::Baskets
 	// ── the real-mode ledger (record LEDG) ─────────────────────────────────────────────────────────────────────────
 	// Per actor: the items OMR unequipped (never removed from the inventory), so they can be put back on. The game
 	// saves what is worn, OMR saves the ledger; Reconcile settles the two when they disagree.
-	// 0.5.3: used for the player (omr/Real). v2 adds what tells one instance of an item from another; v1 was never
+	// 0.5.3: used for the player, 0.5.4 for NPCs too (omr/Real). v2 adds what tells one instance of an item from another; v1 was never
 	// written with anything in it, but is read.
 	struct LedgerEntry
 	{
@@ -865,6 +957,41 @@ namespace OMR::Baskets
 			return a_look.age > kLedgerGiveUp ? LedgerAct::kNotOff : LedgerAct::kNone;
 		}
 		return !a_look.block || a_look.fights >= kLedgerFights ? LedgerAct::kTakenOut : LedgerAct::kOffAgain;
+	}
+
+	// 0.5.4: an NPC gets an item back on (omr/Real). Its entry stays until the item is seen worn: a request the engine
+	// swallowed is made again, and a save in between still knows about it.
+	enum class BackAct : std::uint8_t
+	{
+		kWait,
+		kEquip,   // ask for it (again)
+		kDone,    // it is worn
+		kGone,    // no longer carried
+		kNoRoom,  // something else is worn there
+		kGiveUp   // asked for too often: it stays in the inventory
+	};
+	struct BackLook
+	{
+		int   carried = 0;
+		bool  worn    = false;
+		bool  off     = false;  // it was seen off (else its unequipping may still be on the way)
+		bool  asked   = false;  // it was asked to go back on
+		float age     = 0.0f;   // seconds since the last request, either way
+		int   tries   = 0;
+		bool  room    = true;
+	};
+	[[nodiscard]] inline BackAct JudgeBack(const BackLook& a_look)
+	{
+		if (a_look.carried < 1) {
+			return BackAct::kGone;
+		}
+		if (a_look.worn) {
+			return a_look.asked || a_look.off || a_look.age > kLedgerGiveUp ? BackAct::kDone : BackAct::kWait;
+		}
+		if (a_look.asked && a_look.age <= kLedgerGiveUp) {
+			return BackAct::kWait;
+		}
+		return a_look.tries >= kLedgerFights ? BackAct::kGiveUp : a_look.room ? BackAct::kEquip : BackAct::kNoRoom;
 	}
 
 	// The basket a claimant "basket:<8 hex digits>" names, or 0.

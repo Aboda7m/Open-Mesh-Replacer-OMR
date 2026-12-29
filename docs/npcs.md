@@ -1,12 +1,12 @@
 # NPCs: definitions, rule files, managing by hand
 
 How OMR acts on everyone but the player. The basics are in the [user guide](user-guide.md#underlayers-and-npcs-044--045).
-Last checked against version 0.5.3.
+Last checked against version 0.5.4.
 
 What the player has and NPCs do not: fades (the material of an armour may be shared by everyone who wears it, so an NPC's
 piece switches while the portal is open), texture sets, physics files and bone poses of a component, the entries of
-`Underlayers/*.json`, and real undressing (`"real"` is accepted and acts visually). Children are never touched. NPCs that dress
-themselves again and outfit-management mods are not handled. The rule actions `textures`, `useBasket`, `bonePose` and `equip` are
+`Underlayers/*.json`. Children are never touched. Outfit-management mods are not handled. A rule's `"mode": "real"` only hides; baskets
+and scripts can really unequip ([below](#real-undressing-054)). The rule actions `textures`, `useBasket`, `bonePose` and `equip` are
 reported as not available.
 
 ## Who is managed
@@ -142,7 +142,7 @@ position, which is what the game saves, is where it is drawn; otherwise it could
 | Who activates the anchored basket | Result |
 |---|---|
 | The player | undresses or gets dressed, unless an NPC's clothes are in it: refused with a notification |
-| Any other actor, basket empty, `access: anyone` | undresses (visual session), becomes the occupant |
+| Any other actor, basket empty, `access: anyone` | undresses, becomes the occupant |
 | The occupant | dressed again, the basket is free |
 | Another actor while it is occupied | refused, event `OMR_BasketBusy` |
 | A follower doing the player's command, empty unowned basket | becomes its owner and undresses |
@@ -151,15 +151,30 @@ position, which is what the game saves, is where it is drawn; otherwise it could
 
 A session ends when its basket is used again, on `Redress`,
 on combat or going down (unless the config's `"interrupt"` is `[]`), on death, when the 3D unloads, or when the anchor
-is released. Visual sessions are not saved. Configs: `Baskets/*.json` ([BasketConfig.example.json](examples/BasketConfig.example.json)); a
-missing `undressMode` is `visual`. Per basket in the co-save (`BSK2` v2 since 0.5.1, v1 is read; one `BSKT` record per anchored basket): config, mode, owner, name, place.
+is released. Sessions are not saved: after a load everyone is dressed. Configs: `Baskets/*.json` ([BasketConfig.example.json](examples/BasketConfig.example.json)); a
+missing `undressMode` is `visual`. Per basket in the co-save (`BSK2` v4 since 0.5.4, v1 to v3 are read; one `BSKT` record per anchored basket): config, how you and how NPCs undress, owner, name, place, colour, group.
 Since 0.5.1 a basket takes off layers and single components too, any number of baskets can be anchored, and without a
 config the armour's own `"basket"` profile decides, on the NPC (`Actors.cpp`, `PickClaims`).
 
 `papyrus/OMR.psc` (compile to `Data/Scripts/OMR.pex`): `UseBasket`, `Undress`, `Redress`, `IsUndressed`,
 `GetUndressMode`, `AssignBasket`, `GetAssignedBasket`, `GetBasketOccupant`. Mod events `OMR_UndressStart`,
 `OMR_Undressed`, `OMR_RedressStart`, `OMR_Redressed`, `OMR_BasketAssigned`, `OMR_BasketBusy`: `sender` = the actor,
-`strArg` = the basket's form id as 8 hex digits, `numArg` = 0 visual / 1 real.
+`strArg` = the basket's form id as 8 hex digits, `numArg` = 0 visual / 1 real: what was done, not what was asked for (only `OMR_UndressStart` says what is planned).
+
+### Real undressing (0.5.4)
+
+Experimental. A basket set to it, or `OMR.Undress(actor, "real", parts)`, also unequips what an NPC takes off. What it means for players, with
+the warning: [user guide](user-guide.md#real-undressing-053). How it works:
+
+- What decides for a basket: its own choice, its group's, the file's `undressMode`, the armour's `"basket"` profile, else visual.
+  `[BasketSpike] bRealUndressNpcs = 0` makes all of it visual.
+- When the undress clips have ended, every item of which nothing is left to see is unequipped (`Actors.cpp`, `UnequipHidden`). One with a
+  piece still on, or a quest item, stays equipped, and a message says why.
+- Items stay in the inventory. Each is written into a ledger (form, slots, unique id, enchantment, tempering), which is saved
+  (`LEDG`). Outfits are neither read nor changed.
+- However the session ends, the items are given back: with the dress clips, else at once, and to an NPC that is not loaded when it is
+  there again. An entry goes when its item is seen worn (`omr/Real.*`).
+- An NPC that puts an item on by itself is undressed again, three times in a row at most. Then it keeps it.
 
 ## Portals and undress clips (0.5.0)
 

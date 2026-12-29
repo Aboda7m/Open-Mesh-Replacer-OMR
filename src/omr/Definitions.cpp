@@ -1,6 +1,7 @@
 #include "omr/Definitions.h"
 #include "omr/Compat.h"
 #include "omr/BasketFit.h"
+#include "omr/Baskets.h"
 #include "omr/Headgear.h"
 #include "omr/Settings.h"
 #include "omr/UserFile.h"
@@ -697,8 +698,13 @@ namespace OMR::Definitions
 					};
 					pick("take", b.take);
 					pick("keep", b.keep);
-					if (const auto mode = p.find("undressMode"); mode != p.end() && mode->is_string()) {
-						b.real = Lower(mode->get<std::string>()) == "real";
+					if (const auto mode = p.find("undressMode"); mode != p.end()) {
+						Baskets::How how;
+						if (!Baskets::ReadHow(*mode, how)) {
+							logger::warn("[Definitions] {}: basket profile '{}': \"undressMode\" cannot be read whole; what cannot be read is visual.", file, b.id);
+						}
+						b.real     = how.player == Baskets::Mode::kReal;
+						b.realNpcs = how.npcs == Baskets::Mode::kReal;
 					}
 					a_out.basket.push_back(std::move(b));
 				}

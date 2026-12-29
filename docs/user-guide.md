@@ -1,6 +1,6 @@
 # Open Mesh Replacer: user and author guide
 
-For players, and for armor authors who write definitions. Last checked against version 0.5.3.
+For players, and for armor authors who write definitions. Last checked against version 0.5.4.
 
 - [What it does](#what-it-does)
 - [Requirements](#requirements)
@@ -977,7 +977,7 @@ The plates without the shoulders, for every basket on Automatic, but only in a p
 | `access` | `"anyone"` | `"owner"`: of the NPCs only the basket's owner may use it. You always may |
 | `interrupt` | `["combat"]` | NPCs get dressed when a fight starts. `[]`: they do not |
 | `size` | 1 | how big the pieces lie in the basket, times [what fits](#how-big-the-pieces-are). An armour's own size wins |
-| `undressMode` | `"visual"` | `"real"`: your items are also unequipped ([Real undressing](#real-undressing-053)); NPCs are undressed visually either way. The basket's own choice in the menu goes first |
+| `undressMode` | `"visual"` | `{ "player": "real", "npcs": "visual" }` or `{ "everyone": "real" }`: the items are also unequipped ([Real undressing](#real-undressing-053)). `"real"` alone (the form of 0.5.3) is about you only. A choice in the menu, for the basket or its group, goes first |
 
 `take` and `keep` hold any of these lists:
 
@@ -1003,7 +1003,7 @@ The plates without the shoulders, for every basket on Automatic, but only in a p
 
 For authors: a `"basket"` list in the armour's definition is the default for whoever wears it. The first profile whose
 `conditions` hold is used; one without conditions fits everywhere, so it goes last. `take` and `keep` work as above, without
-`slots`, and so does `"undressMode": "real"` (0.5.3, for the player). NPCs use it too since 0.5.1; until then they took off everything.
+`slots`, and so does `"undressMode"` (0.5.3; for NPCs 0.5.4, same forms as in a basket file). NPCs use it too since 0.5.1; until then they took off everything.
 
 ```json
 "basket": [
@@ -1072,12 +1072,15 @@ files count together.
 
 ### Real undressing (0.5.3)
 
-Not tested in game yet. For **you**; NPCs are still only undressed visually.
+For **you** since 0.5.3, for **NPCs** since 0.5.4 (experimental). You choose it for each basket or group; nothing is unequipped otherwise.
 
 A visual undress hides the armour but leaves it equipped, so another mod that looks at the slots still sees you dressed. A
-basket can also take the items off for real: menu, **Baskets**, **Undress: Really** (or `"undressMode": "real"` in the basket's
-file or in a profile of the armour's own `"basket"` plan). You see the same sequence; when it has ended, the items are
-unequipped.
+basket can also take the items off for real: menu, **Baskets**, **How they undress**: **Really**, for everyone, or for you and
+NPCs separately (or `"undressMode"` in the basket's file or in a profile of the armour's own `"basket"` plan). You see the
+same sequence; when it has ended, the items are unequipped. What decides: the basket's own choice, its group's, the file's,
+the armour's plan, else visually.
+
+For you:
 
 - **They stay in your inventory**, and favourites stay as they are. If OMR is ever removed, you just put them on again.
 - **They stay off until you get dressed from that basket**: also after leaving the place, saving and loading. You can wear
@@ -1090,6 +1093,22 @@ unequipped.
 - **The basket is lost, or far away:** menu, **Baskets**, **Get everything back**. What has no free place is only freed for wearing.
 - After a load or a cell change the pile in the basket is made of the items' ground models; an item without one lies there unseen.
 - Off altogether: `[BasketSpike] bRealUndress = 0`.
+
+For NPCs:
+
+> **WARNING: this changes what NPCs really wear.** Outfit managers, follower mods and the game's own AI may dress them again, or get
+> confused. Quests and scripts that look at their clothes see them undressed. It is your game and your choice: save first, on
+> a save you can go back to.
+
+- **Items never leave their inventory**, and outfits are neither read nor changed. What each NPC wore is written down item by item
+  (also in the save), and exactly that goes back on.
+- **They get dressed again** when they use their basket again, when you leave the place, in a fight (unless the file says otherwise),
+  when the basket is released, and after loading a save. Who is not near is dressed when you meet again.
+- **An NPC that dresses itself** is undressed again, three times in a row at most. Then it keeps the item on, and a message says so.
+- **Whole items only**, as for you. Quest items are never unequipped; children are never touched.
+- **Someone stays undressed:** menu, **Baskets**, **Dress all NPCs**.
+- A rule's `"mode": "real"` (`Actors/*.json`) still only hides.
+- Off altogether: `[BasketSpike] bRealUndressNpcs = 0`.
 
 Scripts are told about you as about NPCs: `OMR.IsUndressed(Game.GetPlayer())`, `OMR.GetUndressMode` and the mod events
 `OMR_UndressStart`, `OMR_Undressed`, `OMR_RedressStart`, `OMR_Redressed` (for baskets, visual and real).
@@ -1168,7 +1187,8 @@ lines and values are never changed.
 | `[Actors] bActorSpikes` | 0 | 1 = extra `[Actors][spike ...]` log lines for development |
 | `[Actors] sActorCategoriesOff` | | rule-file categories that are switched off, comma separated |
 | `[BasketSpike] fBasketScale` | 1.5 | test only: scale of an anchored basket (0.5 to 3.0) |
-| `[BasketSpike] bRealUndress` | 1 | 0.5.3. Baskets set to it also unequip your items ([Real undressing](#real-undressing-053)). 0 = always visual |
+| `[BasketSpike] bRealUndress` | 1 | 0.5.3. Baskets set to it also unequip your items ([Real undressing](#real-undressing-053)). 0 = for you always visual |
+| `[BasketSpike] bRealUndressNpcs` | 1 | 0.5.4. The same for NPCs, where a basket or a script asks for it. Read the warning there. 0 = for NPCs always visual |
 | `[BasketSpike] bRealBlockWear` | 1 | 0.5.3. What really lies in a basket cannot be worn from the inventory. 0 = wearing it takes it out |
 | `[Keep] bKeepFiles` | 1 | 0.5.2. The files in `Keep/` name what undressing never takes off. 0 = none is read |
 | `[Keep] bKeepKeywords` | 1 | 0.5.2. Their `keywords` lists are asked. 0 = keywords are ignored, the other lists still count |
@@ -1274,8 +1294,8 @@ Look in `Documents/My Games/Skyrim Special Edition/SKSE/OpenMeshReplacer.log`.
 Not there yet, or not confirmed:
 
 - On NPCs: fades, delays, transitions, the undress sequence, texture sets, physics files and bone poses (a piece is
-  hidden or shown at once). Real undressing of NPCs (unequipping). NPCs dressing themselves again and outfit-management
-  mods are not handled.
+  hidden or shown at once). Real undressing by a rule file. With [real undressing](#real-undressing-053),
+  an NPC that keeps dressing itself again keeps the item on; outfit-management mods are not handled.
 - Fitting a mesh from another NIF to the armor over it (it follows the body, it is not reshaped). A cache for its
   weights: it is made per wearer, a fraction of a second each.
 - A rule editor for NPC rules in the menu.

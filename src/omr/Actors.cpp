@@ -207,6 +207,12 @@ namespace OMR::Actors
 			bool                                      armour = false;  // by the armour's own "basket" profiles
 			Baskets::Selection                        what;            // else this
 			std::map<std::string, Baskets::Selection> profiles;        // definition file -> the profile that applied when the session met it
+			// 0.5.4: really unequipped (omr/Real.h). "mode" is what was asked for; Real::NpcHas what was done
+			bool                 realByArmour = false;  // only the items of the armours whose own plan says so (realFiles)
+			std::set<std::string> realFiles;
+			bool                 realCheck    = true;   // look (again) for items to unequip, once the clips have ended
+			std::set<RE::FormID> realRefused;           // it stays on, only hidden: said once
+			std::set<RE::FormID> released;              // the NPC wears it again in spite of OMR: the session leaves it alone
 		};
 
 		struct Tracked
@@ -223,13 +229,14 @@ namespace OMR::Actors
 			std::unordered_map<RE::BSGeometry*, RE::NiPointer<RE::BSGeometry>> culled;  // shapes this executor culled
 			std::string         shown;               // what is hidden now, as last logged
 			std::vector<std::string> hidden;         // per hidden piece / component: "<name> (<claimant>)"
-			std::set<std::string> realNoted;         // claimants whose real mode was said to act visually
+			std::set<std::string> realNoted;         // rules whose real mode was said to act visually
 			bool                spiked = false;      // its bActorSpikes lines were written
 			// 0.5.0 portals and undress clips
 			Timeline::Track     track;
 			std::map<std::string, Definitions::UndressStep> steps;   // of the armour it wears ("undress"); none: the defaults
 			std::vector<int>    places;              // of the basket, taken by this session
 			std::set<std::string> ownOff;            // units its own rules hide, whatever the session takes ("<file>/<component>")
+			std::set<std::string> sessionOff;        // units the session takes, those its own rules had hidden already included
 			std::unordered_map<RE::FormID, float> artCooldown;
 			float               sinceApply = 0.0f;
 			bool                quick      = false;  // the next Apply plays nothing (a fight)
@@ -250,11 +257,13 @@ namespace OMR::Actors
 				kDirty,        // b = actor
 				kDeath,        // b = actor
 				kEquip,        // b = actor, a = item, flag = equipped
-				kBasketChoice, // menu: a = basket, text = config id, number = mode (-2: leave)
+				kBasketChoice, // menu: a = basket, text = config id, number = the player's mode (-2: leave)
+				kBasketHow,    // menu: a = basket, text = "everyone" / "player" / "npcs", number = mode
+				kRealBack,     // menu: every NPC that was really undressed gets dressed
 				kBasketName,   // menu: a = basket, text = the player's name for it
 				kBasketColour, // menu: a = basket, text = "#rrggbb" or ""
 				kBasketGroup,  // menu: a = basket, number = the group it goes into (0: none, -1: a new one)
-				kGroupSet,     // menu: number = group, parts = { "name" / "colour" / "config", value }
+				kGroupSet,     // menu: number = group, parts = { "name" / "colour" / "config" / "everyone" / "player" / "npcs", value }
 				kGroupDelete,  // menu: number = group (its baskets go on as they were)
 				kBasketFree,   // menu: a = basket: no longer anchored
 				kConfigSave,   // menu: text = { file ("": a new one), config } as JSON, a = the basket or number = the group that uses it from now on (0: none)
@@ -284,7 +293,6 @@ namespace OMR::Actors
 		std::unordered_map<RE::FormID, bool>    s_matched;     // actor -> some target matches it
 		std::unordered_map<RE::FormID, Session> s_sessions;    // actor -> its undress session (basket or API)
 		Baskets::Book                           s_book;
-		Baskets::Ledger                         s_ledger;      // of other actors: read from the co-save and written back; nothing adds to it yet
 		constexpr RE::FormID                    kPlayer = 0x14;  // its ledger is omr/Real's
 		struct PlayerState
 		{
@@ -609,8 +617,8 @@ namespace OMR::Actors
 						logger::warn("[Actors] basket config {}", problem);
 						s_problems.push_back("basket config " + problem);
 					}
-					logger::info("[Actors] basket config '{}' ({}): mode {}, access {}, {}; takes: {}.", loaded.config.id, file,
-						loaded.config.mode == Claims::Mode::kReal ? "real" : "visual", loaded.config.access == Baskets::Access::kOwner ? "owner" : "anyone",
+					logger::info("[Actors] basket config '{}' ({}): you {}, NPCs {}, access {}, {}; takes: {}.", loaded.config.id, file,
+						loaded.config.how.player == Claims::Mode::kReal ? "real" : "visual", loaded.config.how.npcs == Claims::Mode::kReal ? "real" : "visual", loaded.config.access == Baskets::Access::kOwner ? "owner" : "anyone",
 						loaded.config.automatic ? "for every basket without a choice" : "only where it is picked", Baskets::Describe(loaded.config.what));
 					s_configs.push_back(std::move(loaded));
 				} catch (const std::exception& e) {
@@ -635,6 +643,22 @@ namespace OMR::Actors
 			} catch (...) {
 				return 0;
 			}
+		}
+
+		// The way back: the plugin a reference comes from, by its form id. Not GetFile(0): for a placed reference that can be a
+		// plugin that only changes it, and the entry then named somebody who does not exist. Null: made at run time.
+		nlohmann::json RefOf(RE::FormID a_id)
+		{
+			auto*       data  = RE::TESDataHandler::GetSingleton();
+			const auto  index = a_id >> 24;
+			const bool  light = index == 0xFE;
+			const auto* file  = !data || index == 0xFF ? nullptr :
+			                    light                  ? data->LookupLoadedLightModByIndex(static_cast<std::uint16_t>((a_id >> 12) & 0xFFF)) :
+			                                             data->LookupLoadedModByIndex(static_cast<std::uint8_t>(index));
+			if (!file) {
+				return nullptr;
+			}
+			return { { "pluginName", std::string(file->fileName) }, { "formID", std::format("{:X}", a_id & (light ? 0xFFFu : 0xFFFFFFu)) } };
 		}
 
 		void LoadManaged()
@@ -753,6 +777,31 @@ namespace OMR::Actors
 			bool                         hasSkin = false;
 			std::vector<RE::BSGeometry*> geometries;
 		};
+
+		// How an actor undresses into a basket: 1 real, 0 visual, -1 the armour's own plan says it. For the player and for NPCs.
+		struct Asked
+		{
+			int         mode = 0;
+			const char* by   = "";
+		};
+		Asked ModeFor(RE::FormID a_basket, bool a_npc, const Decided& a_decided)
+		{
+			if (const auto* entry = s_book.Find(a_basket)) {
+				if ((a_npc ? entry->npcMode : entry->mode) >= 0) {
+					return { a_npc ? entry->npcMode : entry->mode, "the basket's own choice" };
+				}
+				if (const int mode = s_book.ModeOf(a_basket, a_npc); mode >= 0) {
+					return { mode, "its group's choice" };
+				}
+			}
+			if (a_decided.armour) {
+				return { -1, "the armour's own plan" };
+			}
+			return { (a_npc ? a_decided.config.how.npcs : a_decided.config.how.player) == Claims::Mode::kReal ? 1 : 0, "its file" };
+		}
+
+		// what was really done to an NPC so far, for scripts
+		Claims::Mode Done(RE::FormID a_actor) { return Real::NpcHas(a_actor) ? Claims::Mode::kReal : Claims::Mode::kVisual; }
 
 		std::vector<Piece> Gather(RE::Actor* a_actor, std::uint64_t* a_hash = nullptr)
 		{
@@ -1106,7 +1155,8 @@ namespace OMR::Actors
 		// a_seconds: since the last call. a_instant: no portal, no clip (a menu pauses the game, a fight, bActorAnimations = 0).
 		void Apply(Tracked& a_tracked, RE::Actor* a_actor, float a_seconds, bool a_instant)
 		{
-			const auto pieces = Gather(a_actor, &a_tracked.worn);
+			const auto wornBefore = a_tracked.worn;
+			const auto pieces     = Gather(a_actor, &a_tracked.worn);
 			struct Shape
 			{
 				RE::BSGeometry* geometry;
@@ -1128,9 +1178,13 @@ namespace OMR::Actors
 			std::vector<std::string>              hidden;
 			Spike(a_tracked, a_actor, pieces);
 			const auto session = s_sessions.find(a_tracked.id);
-			const auto real    = [&](const Claims::Decision& a_decision) {
-				if (a_decision.hide && a_decision.mode == Claims::Mode::kReal && a_tracked.realNoted.insert(a_decision.claimant).second) {
-					logger::info("[Actors] {} {}: {} asks for real undressing. Nothing is unequipped in this build: it acts visually.", a_tracked.name, Hex(a_tracked.id), a_decision.claimant);
+			if (session != s_sessions.end() && a_tracked.worn != wornBefore) {
+				session->second.realCheck = true;  // it wears something else than before
+			}
+			const auto real = [&](const Claims::Decision& a_decision) {
+				if (a_decision.hide && a_decision.mode == Claims::Mode::kReal && (session == s_sessions.end() || a_decision.claimant != session->second.claimant) &&
+					a_tracked.realNoted.insert(a_decision.claimant).second) {
+					logger::info("[Actors] {} {}: {} asks for \"real\". Only baskets and scripts unequip NPCs; a rule hides.", a_tracked.name, Hex(a_tracked.id), a_decision.claimant);
 				}
 			};
 			const Definitions::Definition* undressBy = nullptr;  // whose "undress" block times and orders the steps
@@ -1206,10 +1260,14 @@ namespace OMR::Actors
 			}
 			// how each one switches: looked up only for those that do now
 			const auto& settings = Settings::Get();
+			a_tracked.sessionOff.clear();
 			for (auto& [key, want] : wants) {
 				const auto& info = infos[key];
 				const auto* unit = a_tracked.track.Find(key);
 				want.session     = want.session && want.hide;
+				if (want.session) {
+					a_tracked.sessionOff.insert(key);
+				}
 				if (a_instant || (unit && unit->target == want.hide) || (!unit && !want.session)) {
 					want.part = unit && !unit->part.empty() ? unit->part : "none";
 					continue;
@@ -1231,6 +1289,17 @@ namespace OMR::Actors
 					want.delay = want.hide && t->art ? (std::max)(t->Delay(false), kPortalOpen) : t->Delay(!want.hide);
 				}
 			}
+			// 0.5.4: put on again by the NPC while it lies in the basket: gone at once, without another clip (omr/Real unequips it)
+			if (session != s_sessions.end() && Real::NpcHas(a_tracked.id)) {
+				for (auto& [key, want] : wants) {
+					if (want.hide && std::ranges::any_of(infos[key].armors, [&](RE::FormID a_item) { return Real::NpcHolds(a_tracked.id, a_item); })) {
+						want.part       = "none";
+						want.wait       = 0.0f;
+						want.transition = false;
+						want.undress    = false;
+					}
+				}
+			}
 			if (undressBy) {
 				a_tracked.steps = undressBy->undress.steps;
 			} else {
@@ -1242,7 +1311,9 @@ namespace OMR::Actors
 				a_actor->NotifyAnimationGraph("IdleForceDefaultState");
 			}
 			for (const auto& key : outcome.gone) {
-				Drop::Shown(DropKey(a_tracked, key));
+				if (const auto drop = DropKey(a_tracked, key); !Real::NpcKeeps(a_tracked.id, drop)) {  // (unequipped: nothing of it is worn, but it lies in the basket)
+					Drop::Shown(drop);
+				}
 			}
 			for (const auto& [key, shown] : outcome.transitions) {
 				const auto& info = infos[key];
@@ -1378,6 +1449,10 @@ namespace OMR::Actors
 						};
 						if (found) {
 							profile->second = { pick(found->take), pick(found->keep) };
+							if (a_session.realByArmour && found->realNpcs && Settings::Get().realUndressNpcs) {
+								a_session.realFiles.insert(definition->file);
+								a_session.mode = Claims::Mode::kReal;
+							}
 						}
 						logger::info("[Actors] {} {}: {}: {}: comes off: {}.", a_tracked.name, Hex(a_tracked.id), definition->file,
 							found ? std::format("basket profile '{}' ({})", found->id, found->name) : std::string("no basket profile applies"), Baskets::Describe(profile->second));
@@ -1530,7 +1605,7 @@ namespace OMR::Actors
 						if (!armor || !biped->objects[slot].partClone || std::ranges::find(keep.what.forms, armor->GetFormID()) != keep.what.forms.end()) {
 							continue;
 						}
-						bool kept = !Keeper::Item(armor, false).empty();
+						bool kept = !Keeper::Item(armor, false).empty() || it->second.released.contains(armor->GetFormID());
 						if (!kept && !keptParts.empty() && !DefinitionFor(armor, a_actor)) {
 							std::uint32_t slots = 0;  // every slot this item fills on the actor
 							for (std::uint32_t other = 0; other < RE::BIPED_OBJECTS::kTotal && other < 32; ++other) {
@@ -1559,7 +1634,7 @@ namespace OMR::Actors
 			const std::scoped_lock lock(s_mirror.lock);
 			s_mirror.actors.clear();
 			for (const auto& [id, session] : s_sessions) {
-				s_mirror.actors[id] = { session.mode == Claims::Mode::kReal, session.basket };
+				s_mirror.actors[id] = { Real::NpcHas(id), session.basket };  // (what was done, not what was asked for)
 			}
 			if (s_player.undressed) {
 				s_mirror.actors[kPlayer] = { s_player.real, s_player.basket };
@@ -1576,6 +1651,7 @@ namespace OMR::Actors
 				return;
 			}
 			const auto session = it->second;
+			const auto done    = Done(a_actor);
 			s_sessions.erase(it);
 			if (session.basket) {
 				s_book.Apply(Baskets::Verdict::kRedress, session.basket, a_actor);
@@ -1583,8 +1659,9 @@ namespace OMR::Actors
 			auto* actor = Find(a_actor);
 			logger::info("[Actors] {} {}: dressed again ({}){}.", NameOf(actor), Hex(a_actor), a_why, session.basket ? ", basket " + Hex(session.basket) + " is free" : std::string());
 			if (actor) {
-				SendEvent("OMR_RedressStart", actor, session.basket, session.mode);
+				SendEvent("OMR_RedressStart", actor, session.basket, done);
 			}
+			Real::NpcBack(a_actor, a_why);  // 0.5.4: from here on omr/Real sees to it, also when the NPC is not there
 			if (const auto tracked = s_tracked.find(a_actor); tracked != s_tracked.end()) {
 				tracked->second.dirty = true;
 				tracked->second.quick = !a_play;
@@ -1592,19 +1669,122 @@ namespace OMR::Actors
 				if (actor) {  // OMR_Redressed: when the last step has ended
 					tracked->second.redressing    = true;
 					tracked->second.redressBasket = session.basket;
-					tracked->second.redressMode   = session.mode;
+					tracked->second.redressMode   = done;
+				}
+				if (a_play && actor && PlaysClips()) {  // each item at the "pick" of its part's dress clip; without: at once
+					std::map<std::string, std::vector<std::string>> parts;
+					for (const auto& item : Real::NpcItems(a_actor)) {
+						if (!item.part.empty()) {
+							parts[item.part].push_back(item.key);
+						}
+					}
+					tracked->second.track.Dress(std::move(parts), { "head", "hands", "feet", "top", "bottom" });
 				}
 			} else if (actor) {
-				SendEvent("OMR_Redressed", actor, session.basket, session.mode);
+				SendEvent("OMR_Redressed", actor, session.basket, done);
 			}
 			UpdateMirror();
+		}
+
+		// 0.5.4: the clips have ended. Every worn item of which nothing is left to see, and which this session took, is unequipped.
+		// One with a piece still on stays equipped: its pieces are only hidden.
+		void UnequipHidden(Tracked& a_tracked, RE::Actor* a_actor, Session& a_session)
+		{
+			struct Item
+			{
+				RE::TESObjectARMO*    armor = nullptr;
+				std::string           on;             // a piece of it that is to be seen, or ""
+				bool                  taken = false;  // the session took something of it
+				std::string           part, file;
+				std::uint32_t         slots = 0;
+				std::set<std::string> keys;
+			};
+			std::map<RE::FormID, Item> items;
+			for (const auto& piece : Gather(a_actor)) {
+				const auto* definition = DefinitionFor(piece.armor, a_actor);
+				auto&       item       = items[piece.armor->GetFormID()];
+				item.armor             = piece.armor;
+				item.slots            |= piece.slots;
+				item.file              = definition ? definition->file : std::string();
+				for (auto* geometry : piece.geometries) {
+					if (IsSkin(geometry)) {
+						continue;
+					}
+					int         index = -1;
+					const auto  key   = UnitOf(piece, geometry, definition, index);
+					const auto* unit  = a_tracked.track.Find(key);
+					if (!unit || !unit->hidden) {
+						item.on = index >= 0 ? definition->components[static_cast<std::size_t>(index)].id : Str(geometry->name.c_str());
+						item.on = item.on.empty() ? "a piece" : item.on;
+						continue;
+					}
+					item.taken = item.taken || a_tracked.sessionOff.contains(key);  // (a hood its own rule hides anyway comes off too)
+					if (unit->off) {
+						item.keys.insert(DropKey(a_tracked, key));
+						if (unit->part != "none" && (item.part.empty() || unit->part == "top")) {
+							item.part = unit->part;
+						}
+					}
+				}
+			}
+			for (auto& [id, item] : items) {
+				if (!item.taken || a_session.realRefused.contains(id) || a_session.released.contains(id) || Real::NpcHolds(a_tracked.id, id) ||
+					(a_session.realByArmour && !a_session.realFiles.contains(item.file))) {
+					continue;
+				}
+				std::string why = item.on.empty() ? std::string() : std::format("'{}' of it stays on", item.on);
+				// (no part: nothing of it was seen coming off, so it goes back on without a clip)
+				if (!why.empty() || !Real::NpcTakeOff(a_actor, item.armor, a_session.claimant, item.keys.empty() ? std::string() : item.part.empty() ? std::string(Claims::PartOf(item.slots)) : item.part,
+										{ item.keys.begin(), item.keys.end() }, why)) {
+					a_session.realRefused.insert(id);
+					logger::info("[Real] {} {}: '{}' {} stays equipped, what came off is only hidden: {}.", a_tracked.name, Hex(a_tracked.id), Str(item.armor->GetName()), Hex(id), why);
+					RE::DebugNotification(std::format("OMR: {}: {} stays equipped, {}.", a_tracked.name, Str(item.armor->GetName()), why).c_str());
+				}
+			}
+			UpdateMirror();
+		}
+
+		// 0.5.4: what became of the items NPCs took off for real, or get back.
+		void UpdateReal(float a_delta)
+		{
+			const auto news = Real::NpcUpdate(a_delta, [](RE::FormID a_actor, const std::string& a_key) {
+				const auto tracked = s_tracked.find(a_actor);
+				return tracked != s_tracked.end() && tracked->second.track.Holds(a_key);
+			});
+			for (const auto& entry : news) {
+				using What         = Real::NpcNews::What;
+				const auto session = s_sessions.find(entry.actor);
+				const auto tracked = s_tracked.find(entry.actor);
+				if (entry.what == What::kNotOff) {
+					if (session != s_sessions.end()) {
+						session->second.realRefused.insert(entry.item);  // hidden, and its copy lies in the basket: as with "visual"
+					}
+				} else if (entry.what != What::kOff) {
+					for (const auto& key : entry.keys) {
+						Drop::Shown(key);
+					}
+				}
+				if (entry.what == What::kKeeps) {
+					if (session != s_sessions.end()) {
+						session->second.released.insert(entry.item);
+					}
+					const auto* item = RE::TESForm::LookupByID(entry.item);
+					RE::DebugNotification(std::format("OMR: {} keeps putting {} back on. It stays on.", NameOf(Find(entry.actor)), item ? Str(item->GetName()) : "it").c_str());
+				}
+				if (tracked != s_tracked.end()) {
+					tracked->second.dirty = true;
+				}
+			}
+			if (!news.empty()) {
+				UpdateMirror();
+			}
 		}
 
 		void StartSession(RE::Actor* a_actor, Session a_session)
 		{
 			const auto id = a_actor->GetFormID();
 			EndSession(id, "a new session starts", true);
-			logger::info("[Actors] {} {}: undresses ({}, {}{}): {}", NameOf(a_actor), Hex(id), a_session.claimant, a_session.mode == Claims::Mode::kReal ? "real asked" : "visual",
+			logger::info("[Actors] {} {}: undresses ({}, {}{}): {}", NameOf(a_actor), Hex(id), a_session.claimant, a_session.mode == Claims::Mode::kReal ? "real" : "visual",
 				a_session.basket ? ", into basket " + Hex(a_session.basket) : std::string(), a_session.picks ? (a_session.armour ? std::string("as the armour's own basket plan says") : Baskets::Describe(a_session.what)) :
 				a_session.claims.empty()                                                                                                                      ? std::string("nothing") :
 																																								Claims::Describe(a_session.claims.front().what));
@@ -1632,6 +1812,10 @@ namespace OMR::Actors
 				logger::info("[Actors] basket {}: actor {} cannot use it (no 3D, dead, a child, or the player: the player's own basket path is ArmorFade's).", Hex(a_basket), Hex(a_actor));
 				return;
 			}
+			if (Real::NpcDressing(a_actor)) {
+				logger::info("[Actors] basket {}: {} {} is still getting its things back on; nothing done.", Hex(a_basket), NameOf(actor), Hex(a_actor));
+				return;
+			}
 			const auto decided = ConfigFor(basket, actor);
 			const auto& config = decided.config;
 			const auto verdict = s_book.Decide(a_basket, a_actor, a_commanded, config.access, ArmorFade::BasketHolds(a_basket));
@@ -1640,13 +1824,21 @@ namespace OMR::Actors
 			switch (verdict) {
 			case Baskets::Verdict::kAssignUndress:
 			case Baskets::Verdict::kUndress:
+				if (Real::NpcHas(a_actor)) {  // a script undressed it for real: what it wore comes back first
+					EndSession(a_actor, "it was sent to a basket: it gets dressed first", true);
+					break;
+				}
 				{
 					s_book.Apply(verdict, a_basket, a_actor);
-					const auto* entry = s_book.Find(a_basket);
+					const auto  asked = ModeFor(a_basket, true, decided);
+					const bool  may   = Settings::Get().realUndressNpcs;
 					Session     session;
 					session.claimant        = "basket:" + Hex(a_basket);
 					session.basket          = a_basket;
-					session.mode            = entry && entry->mode >= 0 ? (entry->mode == 1 ? Claims::Mode::kReal : Claims::Mode::kVisual) : config.mode;
+					session.mode            = asked.mode == 1 && may ? Claims::Mode::kReal : Claims::Mode::kVisual;
+					session.realByArmour    = asked.mode < 0;
+					logger::info("[Actors] basket {}: how NPCs undress: {} ({}){}.", Hex(a_basket), asked.mode < 0 ? "as each armour says" : asked.mode ? "real" : "visual", asked.by,
+						asked.mode && !may ? "; bRealUndressNpcs = 0: visual" : "");
 					session.armour          = decided.armour;
 					session.what            = config.what;
 					// by component when the config or an armour's plan picks, or when the keep list names single components,
@@ -1665,7 +1857,7 @@ namespace OMR::Actors
 				EndSession(a_actor, "its basket was used again", true);
 				break;
 			default:
-				SendEvent("OMR_BasketBusy", actor, a_basket, config.mode);
+				SendEvent("OMR_BasketBusy", actor, a_basket, Claims::Mode::kVisual);
 				break;
 			}
 		}
@@ -1723,10 +1915,8 @@ namespace OMR::Actors
 				ManagedActor managed;
 				managed.entry.id   = a_id;
 				managed.entry.name = NameOf(actor);
-				const auto* file   = actor->IsDynamicForm() ? nullptr : actor->GetFile(0);
-				if (file) {
-					managed.entry.ref = { { "pluginName", std::string(file->fileName) }, { "formID", std::format("{:X}", actor->GetLocalFormID()) } };
-				} else {
+				managed.entry.ref  = RefOf(a_id);
+				if (managed.entry.ref.is_null()) {
 					managed.entry.temporary = true;  // made by the game at run time: its id does not outlive the session
 				}
 				logger::info("[Actors] managed by hand now: {} {}{}.", managed.entry.name, Hex(a_id),
@@ -1877,6 +2067,18 @@ namespace OMR::Actors
 			ConfigNote(true, std::format("basket config {} deleted{}", a_file, used.empty() ? std::string() : std::format("; {} basket(s) are on Automatic again", used.size())));
 		}
 
+		// a_who: "everyone", "player" or "npcs"; for a basket or a group
+		template <class T>
+		void SetHow(T& a_entry, const std::string& a_who, int a_mode)
+		{
+			if (a_who == "everyone" || a_who == "player") {
+				a_entry.mode = static_cast<std::int8_t>(a_mode);
+			}
+			if (a_who == "everyone" || a_who == "npcs") {
+				a_entry.npcMode = static_cast<std::int8_t>(a_mode);
+			}
+		}
+
 		void Drain(RE::PlayerCharacter* a_player)
 		{
 			std::vector<Command> commands;
@@ -1893,13 +2095,16 @@ namespace OMR::Actors
 					OnBasket(command.a, command.b, false, true);
 					break;
 				case Command::Kind::kUndress:
-					if (auto* actor = Find(command.b); Usable(actor)) {
+					if (auto* actor = Find(command.b); Usable(actor) && Real::NpcHas(command.b)) {
+						EndSession(command.b, "a script undresses it anew: it gets dressed first", true);
+						Push(std::move(command));  // asked again until that is done
+					} else if (Usable(actor)) {
 						Baskets::Selection what;
 						what.take.parts = command.parts;
 						what.take.set   = !command.parts.empty();
 						Session session;
 						session.claimant = "api";
-						session.mode     = Claims::Lower(command.text) == "real" ? Claims::Mode::kReal : Claims::Mode::kVisual;
+						session.mode     = Claims::Lower(command.text) == "real" && Settings::Get().realUndressNpcs ? Claims::Mode::kReal : Claims::Mode::kVisual;
 						session.claims   = Baskets::SessionClaims(what, session.mode);
 						session.interruptCombat = false;  // the caller decides when it ends
 						StartSession(actor, std::move(session));
@@ -1944,6 +2149,23 @@ namespace OMR::Actors
 						UpdateMirror();
 					}
 					break;
+				case Command::Kind::kBasketHow:
+					if (BasketSpike::Anchored(command.a) && command.number >= -1 && command.number <= 1) {
+						auto& entry = s_book.Ensure(command.a);
+						SetHow(entry, command.text, command.number);
+						logger::info("[Actors] basket {}: how you undress {}, NPCs {} (the menu; -1 its group or file, 0 visual, 1 real). Kept in the save.", Hex(command.a), entry.mode, entry.npcMode);
+						UpdateMirror();
+					}
+					break;
+				case Command::Kind::kRealBack:
+					for (const auto id : Real::NpcActors()) {
+						if (s_sessions.contains(id)) {
+							EndSession(id, "everyone gets dressed (the menu)", true);
+						} else {
+							Real::NpcBack(id, "everyone gets dressed (the menu)");
+						}
+					}
+					break;
 				case Command::Kind::kBasketColour:
 					if (BasketSpike::Anchored(command.a)) {
 						s_book.Ensure(command.a).colour = Baskets::Colour(command.text);
@@ -1954,8 +2176,10 @@ namespace OMR::Actors
 					if (BasketSpike::Anchored(command.a)) {
 						const auto group = command.number == -1 ? s_book.AddGroup().id : static_cast<std::uint32_t>((std::max)(0, command.number));
 						if (command.number == -1) {  // a new group starts with what this basket does
-							const auto choice = s_book.ChoiceOf(command.a);
-							s_book.FindGroup(group)->config = choice;
+							auto* made    = s_book.FindGroup(group);
+							made->config  = s_book.ChoiceOf(command.a);
+							made->mode    = s_book.ModeOf(command.a, false);
+							made->npcMode = s_book.ModeOf(command.a, true);
 						}
 						s_book.Join(command.a, group);
 						const auto* in = s_book.FindGroup(group);
@@ -1975,6 +2199,9 @@ namespace OMR::Actors
 							group->config = value;
 							logger::info("[Actors] basket group '{}': config '{}' (the menu). Kept in the save.", group->name, value.empty() ? "(automatic)" : value);
 							Drop::Rearrange();
+						} else if (value == "-1" || value == "0" || value == "1") {
+							SetHow(*group, command.parts[0], value == "1" ? 1 : value == "0" ? 0 : -1);
+							logger::info("[Actors] basket group '{}': how you undress {}, NPCs {} (the menu). Kept in the save.", group->name, group->mode, group->npcMode);
 						}
 						UpdateMirror();
 					}
@@ -2020,7 +2247,13 @@ namespace OMR::Actors
 						logger::info("[Actors] {} died: it owns no basket any more.", Hex(command.b));
 						UpdateMirror();
 					}
-					s_ledger.erase(command.b);  // nothing is put back on a corpse: its things are in its inventory
+					{  // nothing is put back on a corpse: its things are in its inventory
+						std::vector<std::string> keys;
+						Real::NpcForget(command.b, &keys);
+						for (const auto& key : keys) {
+							Drop::Shown(key);
+						}
+					}
 					if (const auto it = s_tracked.find(command.b); it != s_tracked.end()) {
 						GiveBack(it->second, Find(command.b));
 						Underlayer::Forget(command.b);
@@ -2071,7 +2304,7 @@ namespace OMR::Actors
 					break;
 				case Command::Kind::kEquip:
 					s_matchAge.erase(command.b);  // what it wears changed: ask again whether an armour definition is for it
-					if (PlaysClips() && !s_sessions.contains(command.b)) {
+					if (PlaysClips() && !s_sessions.contains(command.b) && !Real::Ours(command.b, command.a)) {  // (0.5.4: the basket's own doing: no portal)
 						auto*       form       = RE::TESForm::LookupByID(command.a);
 						auto*       armor      = form ? form->As<RE::TESObjectARMO>() : nullptr;
 						auto*       actor      = armor ? Find(command.b) : nullptr;
@@ -2141,6 +2374,37 @@ namespace OMR::Actors
 			return matched;
 		}
 
+		// Until 0.5.4 an entry could be saved under the wrong plugin (RefOf). It is this actor's when nobody has the id it names,
+		// and the rest of the id and the name are the same: it is moved over, with its choices and rules.
+		void RepairManaged(RE::Actor* a_actor)
+		{
+			const auto id = a_actor->GetFormID();
+			if (id >= 0xFE000000 || s_managed.contains(id)) {
+				return;
+			}
+			const auto it = std::ranges::find_if(s_managed, [&](const auto& a_entry) {
+				return !a_entry.second.entry.temporary && a_entry.first < 0xFE000000 && ((a_entry.first ^ id) & 0xFFFFFF) == 0 && !RE::TESForm::LookupByID(a_entry.first) &&
+				       a_entry.second.entry.name == NameOf(a_actor);
+			});
+			if (it == s_managed.end()) {
+				return;
+			}
+			auto ref = RefOf(id);
+			if (ref.is_null()) {
+				return;
+			}
+			logger::info("[Actors] managed by hand: {} was saved as {}, but is {}: corrected.", it->second.entry.name, Hex(it->first), Hex(id));
+			auto managed      = std::move(it->second);
+			s_managed.erase(it);
+			managed.entry.id  = id;
+			managed.entry.ref = std::move(ref);
+			s_managed[id]     = std::move(managed);
+			SaveManaged();
+			if (const auto tracked = s_tracked.find(id); tracked != s_tracked.end()) {
+				tracked->second.dirty = true;
+			}
+		}
+
 		void Scan(RE::PlayerCharacter* a_player, float a_seconds)
 		{
 			auto* lists = RE::ProcessLists::GetSingleton();
@@ -2163,10 +2427,11 @@ namespace OMR::Actors
 					continue;
 				}
 				present.insert(actor->GetFormID());
+				RepairManaged(actor);
 				s_near[actor->GetFormID()] += a_seconds;
 				const auto known = s_tracked.find(actor->GetFormID());
 				const bool must  = s_sessions.contains(actor->GetFormID()) || s_managed.contains(actor->GetFormID()) ||
-				                  (known != s_tracked.end() && known->second.track.Busy());  // it is still getting dressed
+				                  (known != s_tracked.end() && (known->second.track.Busy() || known->second.redressing)) || Real::NpcHas(actor->GetFormID());  // it is still getting dressed
 				if (must || Wanted(actor, a_seconds)) {
 					candidates.push_back({ actor, here.GetDistance(actor->GetPosition()), must });
 				}
@@ -2360,7 +2625,7 @@ namespace OMR::Actors
 				if (it != s_tracked.end()) {
 					if (const auto session = s_sessions.find(s_selected); session != s_sessions.end()) {
 						j["session"] = { { "claimant", session->second.claimant }, { "basket", session->second.basket ? Hex(session->second.basket) : std::string() },
-							{ "mode", session->second.mode == Claims::Mode::kReal ? "real" : "visual" } };
+							{ "mode", Real::NpcHas(s_selected) ? "real" : "visual" } };
 					}
 					const auto& all = it->second.book.All();
 					std::string last;
@@ -2391,13 +2656,22 @@ namespace OMR::Actors
 				const bool  here   = object && object->Get3D();
 				baskets.push_back({ { "ref", Hex(ref) }, { "name", basket.name }, { "place", basket.place }, { "loaded", object != nullptr }, { "looked", ref == s_lookedBasket },
 					{ "distance", here ? static_cast<int>(a_player->GetPosition().GetDistance(object->GetPosition())) : -1 }, { "config", basket.config }, { "mode", static_cast<int>(basket.mode) },
-					{ "colour", basket.colour }, { "group", basket.group },
+					{ "npcMode", static_cast<int>(basket.npcMode) }, { "colour", basket.colour }, { "group", basket.group },
 					{ "owner", basket.owner ? NameOf(owner) : std::string() },
 					{ "occupant", basket.occupant ? NameOf(user) : ArmorFade::BasketHolds(ref) ? NameOf(a_player) : std::string() }, { "yours", ArmorFade::BasketHolds(ref) } });
 			}
 			auto& groups = out["groups"] = nlohmann::json::array();
 			for (const auto& group : s_book.Groups()) {
-				groups.push_back({ { "id", group.id }, { "name", group.name }, { "colour", group.colour }, { "config", group.config } });
+				groups.push_back({ { "id", group.id }, { "name", group.name }, { "colour", group.colour }, { "config", group.config }, { "mode", static_cast<int>(group.mode) },
+					{ "npcMode", static_cast<int>(group.npcMode) } });
+			}
+			// 0.5.4: what NPCs really took off
+			auto& off = out["real"] = nlohmann::json::array();
+			for (const auto id : Real::NpcActors()) {
+				for (const auto& item : Real::NpcItems(id)) {
+					const auto* form = RE::TESForm::LookupByID(item.item);
+					off.push_back({ { "who", NameOf(Find(id)) }, { "id", Hex(id) }, { "name", form ? Str(form->GetName()) : Hex(item.item) }, { "back", item.back } });
+				}
 			}
 			out["basketFolder"] = kBasketFolder;
 			out["configNote"]   = s_configNote;
@@ -2413,8 +2687,8 @@ namespace OMR::Actors
 					}
 					return nlohmann::json{ { "parts", a_pick.parts }, { "layers", a_pick.layers }, { "components", a_pick.components }, { "slots", slots } };
 				};
-				configs.push_back({ { "id", config.id }, { "name", config.name }, { "file", config.file }, { "mode", config.mode == Claims::Mode::kReal ? "real" : "visual" },
-					{ "access", config.access == Baskets::Access::kOwner ? "owner" : "anyone" }, { "auto", config.automatic }, { "combat", config.interruptCombat }, { "size", config.size }, { "take", pick(config.what.take) },
+				configs.push_back({ { "id", config.id }, { "name", config.name }, { "file", config.file }, { "mode", config.how.player == Claims::Mode::kReal ? "real" : "visual" },
+					{ "npcMode", config.how.npcs == Claims::Mode::kReal ? "real" : "visual" }, { "access", config.access == Baskets::Access::kOwner ? "owner" : "anyone" }, { "auto", config.automatic }, { "combat", config.interruptCombat }, { "size", config.size }, { "take", pick(config.what.take) },
 					{ "keep", pick(config.what.keep) }, { "match", config.match.is_object() && !config.match.empty() }, { "comments", loaded.comments } });
 			}
 			const std::scoped_lock lock(s_mirror.lock);
@@ -2629,9 +2903,9 @@ namespace OMR::Actors
 		s_enabled = true;
 		logger::info("[Actors] ON. Armour definitions: {} for everyone who wears the armour, {} for the player only, {} for other actors only. {} rule file(s) in '{}', "
 					 "{} basket config(s) in '{}', {} actor(s) managed by hand ({}). Actors at once: {}; children never. "
-					 "Backend: visual, {} (no fades, no texture sets, no physics files; a definition's own underlayers are worn; real mode acts visually). Spike lines: {}.",
+					 "Backend: visual, {} (no fades, no texture sets, no physics files; a definition's own underlayers are worn). Real undressing of NPCs where a basket or script asks for it: {}. Spike lines: {}.",
 			forAll, playerOnly, npcOnly, s_files.size(), kRuleFolder, s_configs.size(), kBasketFolder, s_managed.size(), kUserFile,
-			settings.actorLimit > 0 ? std::format("the nearest {}", settings.actorLimit) : std::string("no limit"), settings.actorAnimations ? "with portals and undress clips" : "at once (bActorAnimations = 0)", settings.actorSpikes ? "on" : "off");
+			settings.actorLimit > 0 ? std::format("the nearest {}", settings.actorLimit) : std::string("no limit"), settings.actorAnimations ? "with portals and undress clips" : "at once (bActorAnimations = 0)", settings.realUndressNpcs ? "on" : "off (bRealUndressNpcs = 0)", settings.actorSpikes ? "on" : "off");
 		if (!settings.basketSpike) {
 			logger::info("[Actors] baskets: bBasketSpike = 0, so no basket can be anchored; NPC baskets need it on.");
 		}
@@ -2708,15 +2982,21 @@ namespace OMR::Actors
 			}
 			if (tracked.track.Steps().empty()) {  // applied, and the last clip has ended: scenes may go on
 				if (const auto session = s_sessions.find(id); session != s_sessions.end()) {
-					if (!session->second.announced) {
-						session->second.announced = true;
-						SendEvent("OMR_Undressed", actor, session->second.basket, session->second.mode);
+					if (!a_paused && session->second.mode == Claims::Mode::kReal && std::exchange(session->second.realCheck, false)) {
+						UnequipHidden(tracked, actor, session->second);
 					}
-				} else if (tracked.redressing) {
+					if (!session->second.announced && !Real::NpcWaiting(id)) {
+						session->second.announced = true;
+						SendEvent("OMR_Undressed", actor, session->second.basket, Done(id));
+					}
+				} else if (tracked.redressing && !Real::NpcHas(id)) {
 					tracked.redressing = false;
 					SendEvent("OMR_Redressed", actor, tracked.redressBasket, tracked.redressMode);
 				}
 			}
+		}
+		if (!a_paused) {
+			UpdateReal(delta);
 		}
 		// an armour definition's own underlayers, for everyone managed (after what is hidden has been applied: they
 		// follow what is drawn)
@@ -2785,7 +3065,8 @@ namespace OMR::Actors
 			return;
 		}
 		// the ledger first, and with bActors = 0 too: 0.5.3, what the player really took off (omr/Real)
-		auto ledger = s_ledger;
+		auto       ledger = Real::NpcLedger();
+		const auto npcs   = ledger.size();
 		if (auto own = Real::Ledger(); !own.empty()) {
 			ledger[kPlayer] = std::move(own);
 		}
@@ -2793,13 +3074,13 @@ namespace OMR::Actors
 			const auto bytes = Baskets::EncodeLedger(ledger);
 			const bool ok    = a_intf->OpenRecord(kLedgerRecord, Baskets::kLedgerVersion) && a_intf->WriteRecordData(bytes.data(), static_cast<std::uint32_t>(bytes.size()));
 			const auto mine  = ledger.find(kPlayer);
-			logger::info("[Actors] save: the ledger (LEDG): {} item(s) of the player in baskets, {} other actor(s) -> {}", mine != ledger.end() ? mine->second.size() : 0, s_ledger.size(), ok);
+			logger::info("[Actors] save: the ledger (LEDG): {} item(s) of the player in baskets, {} NPC(s) with items off -> {}", mine != ledger.end() ? mine->second.size() : 0, npcs, ok);
 		}
 		if (!s_enabled) {
 			return;
 		}
 		if (!s_book.List().empty() || !s_book.Groups().empty()) {
-			const auto bytes = Baskets::EncodeBook(s_book.List(), {}, s_book.Groups());  // no real sessions in this build: no occupant is written
+			const auto bytes = Baskets::EncodeBook(s_book.List(), {}, s_book.Groups());  // no occupant is written: after a load every NPC gets dressed, a really undressed one from the ledger
 			const bool ok    = a_intf->OpenRecord(kBookRecord, Baskets::kBookVersion) && a_intf->WriteRecordData(bytes.data(), static_cast<std::uint32_t>(bytes.size()));
 			logger::info("[Actors] save: {} basket(s) with their config, mode and owner, {} group(s), written to the co-save (BSK2) -> {}", s_book.List().size(), s_book.Groups().size(), ok);
 		}
@@ -2843,7 +3124,7 @@ namespace OMR::Actors
 				logger::error("[Actors] load: the ledger record (LEDG v{}) is damaged or from a newer OMR; ignored.", a_version);
 				return true;
 			}
-			s_ledger.clear();
+			Baskets::Ledger resolved;
 			for (auto& [actor, entries] : ledger) {
 				const auto now = resolve(actor);
 				for (auto& entry : entries) {
@@ -2855,16 +3136,17 @@ namespace OMR::Actors
 				}
 				std::erase_if(entries, [](const Baskets::LedgerEntry& a_entry) { return a_entry.item == 0; });
 				if (now && !entries.empty()) {
-					s_ledger[now] = std::move(entries);
+					resolved[now] = std::move(entries);
 				}
 			}
 			std::vector<Baskets::LedgerEntry> own;
-			if (const auto mine = s_ledger.find(kPlayer); mine != s_ledger.end()) {
+			if (const auto mine = resolved.find(kPlayer); mine != resolved.end()) {
 				own = std::move(mine->second);
-				s_ledger.erase(mine);
+				resolved.erase(mine);
 			}
-			logger::info("[Actors] load: the ledger (LEDG): {} item(s) the player took off for real; {} other actor(s), kept as they are (NPCs are only undressed visually).", own.size(), s_ledger.size());
+			logger::info("[Actors] load: the ledger (LEDG): {} item(s) the player took off for real; {} NPC(s) that get dressed as soon as they are there.", own.size(), resolved.size());
 			Real::SetLedger(std::move(own));
+			Real::SetNpcLedger(resolved);
 		}
 		if (s_enabled) {
 			UpdateMirror();
@@ -2875,7 +3157,6 @@ namespace OMR::Actors
 	void Revert()
 	{
 		s_book.Clear();
-		s_ledger.clear();
 		Real::Clear();
 		s_player = {};
 		s_sessions.clear();
@@ -2911,11 +3192,7 @@ namespace OMR::Actors
 		if (!s_enabled || !a_basket) {
 			return -1;
 		}
-		if (const auto* entry = s_book.Find(a_basket->GetFormID()); entry && entry->mode >= 0) {
-			return entry->mode;
-		}
-		const auto decided = ConfigFor(a_basket, a_player);
-		return decided.armour ? -1 : decided.config.mode == Claims::Mode::kReal ? 1 : 0;
+		return ModeFor(a_basket->GetFormID(), false, ConfigFor(a_basket, a_player)).mode;
 	}
 
 	void PlayerUndress(const char* a_event, bool a_undressed, RE::FormID a_basket, bool a_real)
@@ -2998,6 +3275,12 @@ namespace OMR::Actors
 			command.kind   = Command::Kind::kBasketChoice;
 			command.text   = cmd == "actorBasketConfig" ? a_command.value("config", std::string()) : std::string("\x01");  // \x01: leave the config
 			command.number = cmd == "actorBasketMode" ? a_command.value("mode", -1) : -2;
+		} else if (cmd == "actorBasketUndress") {  // 0.5.4 (a name of its own: an older OMR ignores it, and does not take "npcs" for the player)
+			command.kind   = Command::Kind::kBasketHow;
+			command.text   = text("who");
+			command.number = number("mode", -2);
+		} else if (cmd == "actorRealBack") {
+			command.kind = Command::Kind::kRealBack;
 		} else if (cmd == "actorBasketName") {
 			command.kind = Command::Kind::kBasketName;
 			command.text = Baskets::Clip(text("name"), 120);

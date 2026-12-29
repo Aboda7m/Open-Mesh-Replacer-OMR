@@ -1,6 +1,6 @@
 # Building
 
-Last checked against version 0.5.3.
+Last checked against version 0.5.4.
 
 ## What you need
 

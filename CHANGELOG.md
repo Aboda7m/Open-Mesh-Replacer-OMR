@@ -3,6 +3,20 @@
 Releases are on [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/203962). Parts that are not in this repository are mentioned too: the add-on for SKSE
 Menu Framework, the installer, the undress animations and omrconvert.
 
+## 0.5.4
+
+- New: NPCs can really undress (experimental). Until now a basket only hid what an NPC took off. Set to "Really", it also unequips the items, so other mods see an undressed NPC. This helps with bathing mods, for example. It is off until you choose it for a basket.
+  - Items never leave the NPC's inventory. OMR remembers each one and puts the same ones back on.
+  - NPCs get dressed again when they use their basket again, when you leave the place, in a fight, and after loading a save.
+  - WARNING: outfit managers, follower mods and the game's own AI may dress NPCs again or get confused. Save first. If someone stays undressed: menu, Baskets, "Dress all NPCs".
+  - Do not want it at all? Settings, "Real undressing: NPCs", or [BasketSpike] bRealUndressNpcs = 0.
+- New: one clear choice, "How they undress". Pick "Visually" (hidden, still equipped) or "Really" (unequipped too), for everyone, or for you and NPCs separately. It is on every basket, basket group and basket file.
+- Fix: the old "Undress" option looked like it was for followers, but it only changed you. "How they undress" replaces it. Your old choices are kept and still apply only to you.
+- Going back to 0.5.3 or older: get all NPCs dressed first. Baskets lose their names, owners, groups and choices in the older version.
+- For armour and basket authors: "undressMode" can now be { "everyone": "real" } or { "player": "real", "npcs": "visual" }. "real" alone still means the player only.
+- For modders: OMR.Undress(actor, "real", parts) now really unequips. GetUndressMode and the OMR_* events tell what was really done; only OMR_UndressStart tells what is planned.
+- Add-on for SKSE Menu Framework 1.0.3: the same choices as in the PrismaUI menu. It still works with OMR 0.5.3.
+
 ## 0.5.3
 
 - New: real undressing, for you. A basket can now also unequip what you take off, so mods that look at worn slots see you undressed. Menu, Baskets, "Undress: Really"; off unless you choose it. The items stay in your inventory and stay off (also after leaving the place or loading) until you get dressed from that basket. Putting one on from the inventory is stopped with a message ([BasketSpike] bRealBlockWear = 0: it is taken out of the basket instead). Items with a part still on stay equipped. "Get everything back" in the menu helps when a basket is lost. NPCs are still undressed visually.

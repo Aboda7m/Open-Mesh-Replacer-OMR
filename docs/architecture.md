@@ -1,12 +1,12 @@
 # Architecture
 
-Last checked against version 0.5.3.
+Last checked against version 0.5.4.
 
 ## In short
 
 OMR hooks `PlayerCharacter::Update`. Every frame it looks at what the player wears, decides for every component of a defined armor
 whether it should be shown, and culls or shows the shapes in the armor's own 3D. Nothing is equipped or unequipped for that, and
-no mesh file is changed.
+no mesh file is changed. The one exception is real undressing into a basket (`omr/Real.*`), which has to be chosen.
 
 There are two paths, and a change to visibility usually concerns both:
 
@@ -68,7 +68,7 @@ Other hooks: `TESObjectDOOR::Activate` (only with `bDoorWarning = 1`), and two `
 | `omr/Effects.*` | the art and animation event of a transition |
 | `omr/Drop.*`, `BasketFit.h` | the visible pieces in the hand, on the floor and in a basket |
 | `omr/BasketSpike.*`, `Baskets.h` | anchoring and activating baskets, the co-save; basket configs, groups and who may use one |
-| `omr/Real.*` | real undressing of the player: unequips, with a record of what to put back on |
+| `omr/Real.*` | real undressing of the player and of NPCs: unequips, with a record of what to put back on |
 | `omr/Keeper.*`, `Keep.h` | the keep list |
 | `omr/Underlayer.*`, `Reskin.h`, `Overlap.h`, `ProbeFormat.h` | underlayers, the body's weights, the overlap report, vertex layout helpers |
 | `omr/Menu.*`, `PrismaKeys.*` | the PrismaUI view, input, and the API for other plugins |

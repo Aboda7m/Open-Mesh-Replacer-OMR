@@ -6,5 +6,5 @@
 namespace Plugin
 {
     inline constexpr std::string_view NAME = "OpenMeshReplacer";
-    inline constexpr REL::Version VERSION{ 0, 5, 3, 0 };
+    inline constexpr REL::Version VERSION{ 0, 5, 4, 0 };
 }

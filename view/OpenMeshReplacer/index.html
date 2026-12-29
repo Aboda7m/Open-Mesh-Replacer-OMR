@@ -1963,7 +1963,7 @@ h1.h2{font-size:1.3rem}
       ['Switching', 'How a layer or piece changes when the rules change. Your own clicks never wait.', [['switchDelay', 'Wait before switching', 'fSwitchDelay', 's'], ['fade', 'Fade', 'bFade', 'b'], ['fadeInSeconds', 'Fade in', 'fFadeInSeconds', 's'], ['fadeOutSeconds', 'Fade out', 'fFadeOutSeconds', 's'], ['sneakDelay', 'Sneak must hold', 'fSneakDelay', 's'], ['firstPerson', 'Also in first person', 'bFirstPerson', 'b']]],
       ['Features', 'Switch a whole feature off for every armour.', [['manageHeadgear', 'Helmets and hoods (off: left to other mods)', 'bManageHeadgear', 'b'], ['transitions', 'Authors\' effects (portals)', 'bTransitions', 'b'], ['effectScale', 'Size of the portals (1 = the game\'s own)', 'fEffectScale', 'n'], ['actorAnimations', 'Portals and undress animations on NPCs', 'bActorAnimations', 'b'], ['textureSets', 'Texture sets', 'bTextureSets', 'b'], ['physics', 'Physics files', 'bEnabled', 'b', 1], ['bundles', 'Bundles', 'bBundles', 'b', 1], ['replaceArmorSkin', 'Body under hidden pieces', 'bReplaceArmorSkin', 'b']]],
       ['Undressing', 'Piece by piece, where an author\'s file asks for it. Each armour can also be switched in Library.', [['undress', 'Automatic undress (all armours)', 'bUndress', 'b'], ['undressAnimations', 'Animations', 'bUndressAnimations', 'b'], ['undressDrops', 'Pieces in the hand and on the floor', 'bUndressDrops', 'b'], ['undressFrozenCopies', 'Folded copies without a ground model', 'bUndressFrozenCopies', 'b'], ['doorWarning', 'Door warning while undressed (Skyrim 1.6)', 'bDoorWarning', 'b', 1]]],
-      ['Basket (test)', 'The Flower Basket: sneak and activate a dropped one to anchor it.', [['basketSpike', 'Basket', 'bBasketSpike', 'b', 1], ['basketScale', 'Anchored basket scale', 'fBasketScale', 'n'], ['realUndress', 'Real undressing, for baskets set to it (off: always visual)', 'bRealUndress', 'b'], ['realBlockWear', 'What really lies in a basket cannot be worn from the inventory', 'bRealBlockWear', 'b'], ['undressUndefined', 'Also take armour without a definition (whole items)', 'bUndressUndefined', 'b'], ['keepFiles', 'Keep list (Keep/*.json: what never comes off)', 'bKeepFiles', 'b', 1], ['keepKeywords', 'Keep list: keywords', 'bKeepKeywords', 'b', 1]]],
+      ['Basket (test)', 'The Flower Basket: sneak and activate a dropped one to anchor it. Real undressing only happens where you set a basket to "Really". For NPCs it can clash with outfit and follower mods.', [['basketSpike', 'Basket', 'bBasketSpike', 'b', 1], ['basketScale', 'Anchored basket scale', 'fBasketScale', 'n'], ['realUndress', 'Real undressing: you (off: always visual)', 'bRealUndress', 'b'], ['realUndressNpcs', 'Real undressing: NPCs (off: always visual)', 'bRealUndressNpcs', 'b'], ['realBlockWear', 'What you really took off cannot be worn from the inventory', 'bRealBlockWear', 'b'], ['undressUndefined', 'Also take armour without a definition (whole items)', 'bUndressUndefined', 'b'], ['keepFiles', 'Keep list (Keep/*.json: what never comes off)', 'bKeepFiles', 'b', 1], ['keepKeywords', 'Keep list: keywords', 'bKeepKeywords', 'b', 1]]],
       ['Keys and files', '', [['menuKey', 'Menu key', 'iMenuKey', 'k', 1], ['layerHotkeys', 'Layer hotkeys', 'bLayerHotkeys', 'b', 1], ['resetKey', 'Hotkey reset key', 'iResetKey', 'k', 1], ['writeTemplates', 'Write templates for unknown armour', 'bWriteTemplates', 'b'], ['testHideAll', 'Test mode (no definitions)', 'bTestHideAll', 'b', 1]]]];
     for (var i = 0; i < groups.length; ++i) s += '<button class="nav" data-act="sjump" data-i="' + i + '"><b>' + groups[i][0] + '</b><small>' + groups[i][2].length + ' values</small></button>';
     var w = '<div class="hd"><h1>Settings</h1><span class="tag">global</span></div><div class="sub">These apply to every armour. An author\'s file and your choices in Worn come first where they set something.</div>';
@@ -2284,7 +2284,7 @@ h1.h2{font-size:1.3rem}
     w += '<div class="sgrp"><h2>' + (sel ? esc(sel.name) : 'Nobody selected') + '</h2>';
     if (sel) {
       w += '<div class="srow"><span class="mono">' + esc(sel.id) + '</span>' + (sel.managed ? '<span class="tag gold">managed by hand</span>' : '') + (sel.temporary ? '<span class="tag">this session</span>' : '') + (sel.here ? '' : '<span class="tag">not near you</span>') +
-        (sel.session ? '<span class="h">undressed by ' + esc(sel.session.claimant) + ' (' + esc(sel.session.mode) + (sel.session.mode === 'real' ? ' asked: acts visually in this version' : '') + ')</span>' : '') + '<span class="grow"></span>' +
+        (sel.session ? '<span class="h">undressed by ' + esc(sel.session.claimant) + ' (' + esc(sel.session.mode) + (sel.session.mode === 'real' ? ': unequipped' : ': only hidden') + ')</span>' : '') + '<span class="grow"></span>' +
         '<button class="btn" data-act="acManage" data-id="' + esc(sel.id) + '" data-on="' + (sel.managed ? '0' : '1') + '" style="margin:0">' + (sel.managed ? 'Stop managing' : 'Manage') + '</button></div>';
       var pcs = sel.pieces || [], defs = sel.definitions || [], hid = sel.hidden || [], cl = sel.claims || [], parts = sel.parts || {}, names = ['head', 'hands', 'feet', 'top', 'bottom'];
       if (sel.here) {
@@ -2408,11 +2408,11 @@ h1.h2{font-size:1.3rem}
   }
   document.addEventListener('input', function (ev) { var t = ev.target; if (t && t.getAttribute && t.getAttribute('data-ul') === 'name') ul.name = t.value; });
   // ---- Baskets page (0.5.1): every anchored basket, what it takes off, and the JSON files (Baskets/*.json) that say it.
-  // state.actors.baskets: [{ ref, name, place, loaded, looked, distance, config, mode, owner, occupant, yours }], .configs:
-  // [{ id, name, file, mode, access, auto, combat, size, take, keep: { parts, layers, components, slots }, match, comments }],
-  // .groups: [{ id, name, colour, config }]; a basket has "colour" and "group" (0: none), and "@group" as its config: what the group says.
+  // state.actors.baskets: [{ ref, name, place, loaded, looked, distance, config, mode (yours), npcMode, owner, occupant, yours }], .configs:
+  // [{ id, name, file, mode, npcMode, access, auto, combat, size, take, keep: { parts, layers, components, slots }, match, comments }],
+  // .groups: [{ id, name, colour, config, mode, npcMode }]; a basket has "colour" and "group" (0: none), and "@group" as its config: what the group says.
   // .configNote: the answer to the last save or delete. A basket's "config": "" automatic, "@armour", "@everything" or an id.
-  var bk = { sel: '', group: 0, edit: null, open: {}, names: {}, note: null, wait: false, sure: '' }, BKPARTS = ['head', 'hands', 'feet', 'top', 'bottom'],
+  var bk = { sel: '', group: 0, edit: null, open: {}, names: {}, split: {}, note: null, wait: false, sure: '' }, BKPARTS = ['head', 'hands', 'feet', 'top', 'bottom'],
     BKTAGS = [['#a8433f', 'Red'], ['#c7853a', 'Orange'], ['#c9b750', 'Yellow'], ['#5f9a58', 'Green'], ['#43989a', 'Teal'], ['#4d7bbd', 'Blue'], ['#8c5fb3', 'Violet'], ['#c77f9f', 'Pink']];
   function bkFind(list, key, v) { for (var i = 0; list && i < list.length; ++i) if (list[i][key] === v) return list[i]; return null; }
   function bkLayer(id) {   // a layer's name, from the first armour that has it
@@ -2430,7 +2430,44 @@ h1.h2{font-size:1.3rem}
   }
   function bkWords(c) {   // "Comes off: Plate layer. Stays on: head."
     var t = bkList(c.take), k = bkList(c.keep);
-    return 'Comes off: ' + (t || (c.take && c.take.set ? 'nothing' : 'everything')) + (k ? '. Stays on: ' + k : '') + '.' + (c.size && Math.abs(c.size - 1) > 0.001 ? ' Pieces ' + bkSize(c.size) + ' times as big.' : '');
+    return 'Comes off: ' + (t || (c.take && c.take.set ? 'nothing' : 'everything')) + (k ? '. Stays on: ' + k : '') + '.' + (c.size && Math.abs(c.size - 1) > 0.001 ? ' Pieces ' + bkSize(c.size) + ' times as big.' : '') +
+      (c.mode === 'real' ? c.npcMode === 'real' ? ' Everyone really undresses.' : ' You really undress.' : c.npcMode === 'real' ? ' NPCs really undress.' : '');
+  }
+  // 0.5.4: how you and NPCs undress. o: a basket or (group) a group; "mode" is yours, "npcMode" the NPCs': -1 no choice, 0 visual, 1 real
+  function bkSaid(v) { return v === 0 || v === 1 ? v : -1; }
+  function bkHowNow(o, group, key, cf) {   // what it comes to: { real: true / false / null (each armour's plan says), why }
+    var on = ((state || {}).settings || {})[key === 'mode' ? 'realUndress' : 'realUndressNpcs'], g = group ? null : bkGroup(o.group), m = bkSaid(o[key]), c = null, i, r;
+    if (m < 0 && g) m = bkSaid(g[key]);
+    if (m >= 0) r = m === 1;
+    else {
+      var choice = o.config === '@group' ? (g || {}).config || '' : o.config || '';
+      if (choice === '@everything') r = false;
+      else if (choice === '@armour') r = null;
+      else {
+        c = choice ? bkFind(cf, 'id', choice) : null;
+        for (i = 0; i < cf.length && !c; ++i) if (cf[i].auto) c = cf[i];
+        r = !c || (!choice && c.match) ? null : c[key] === 'real';
+      }
+    }
+    return on === false && r !== false ? { real: false, off: true } : { real: r };
+  }
+  var BKWARN = '<div class="note bad" data-warn="npcs"><b style="font-size:1.15em">WARNING: this changes what NPCs really wear.</b><br>Outfit managers, follower mods and the game\'s own AI may dress them again, or get confused. Quests and scripts that look at their clothes see them undressed. Save first, on a save you can go back to. ' +
+    'OMR never takes an item out of their inventory. If someone stays undressed: "Dress all NPCs" on this page.</div>';
+  function bkHowSeg(act, attr, who, cur, first) {
+    var b = function (m, text) { return '<button class="' + (cur === m ? 'sel' : '') + '" data-act="' + act + '"' + attr + ' data-who="' + who + '" data-mode="' + m + '">' + text + '</button>'; };
+    return '<span class="seg">' + (first ? b(-1, first) : '') + b(0, 'Visually') + b(1, 'Really') + '</span>';
+  }
+  function bkHowRows(act, attr, mode, npc, split, first) {   // one row for everyone, or one each
+    var row = function (name, who, cur, more) { return '<div class="srow" style="flex-wrap:wrap"><span class="l" style="width:7rem"><b>' + name + '</b></span>' + bkHowSeg(act, attr, who, cur, first) + (more ? '<button class="btn" data-act="bkSplit"' + attr + ' data-on="' + (split ? '0' : '1') + '" style="margin:0 0 0 .5rem">' + more + '</button>' : '') + '</div>'; };
+    return split ? row('You', 'player', mode) + row('NPCs', 'npcs', npc, 'Same for everyone') : row('Everyone', 'everyone', mode, 'Set you and NPCs separately');
+  }
+  var BKHOWTEXT = '<p style="margin-top:.4rem"><b>Visually:</b> the pieces are hidden, the items stay equipped.<br><b>Really:</b> the items are unequipped too, so other mods see bare slots. They stay in the inventory. An item with a part still on stays equipped.</p>';
+  function bkHowBox(o, group, cf) {
+    var attr = group ? ' data-group="' + o.id + '"' : ' data-key="' + esc(o.ref) + '"', key = group ? 'g' + o.id : o.ref, m = bkSaid(o.mode), n = bkSaid(o.npcMode), you = bkHowNow(o, group, 'mode', cf), npcs = bkHowNow(o, group, 'npcMode', cf);
+    var say = function (x) { return x.real === null ? 'as each armour\'s JSON says, else visually' : x.real ? 'really' : 'visually' + (x.off ? ' (real undressing is off in Settings)' : ''); };
+    return '<div class="sgrp" data-how="1"><h2>How they undress</h2>' + (group ? '<p>For every basket in the group without a choice of its own.</p>' : '') +
+      bkHowRows('bkHow', attr, m, n, m !== n || !!bk.split[key], !group && bkGroup(o.group) ? 'As its group' : 'As the file says') +
+      '<p>Now: you ' + say(you) + '; NPCs ' + say(npcs) + '.</p>' + (npcs.real || (n === 1 && !npcs.off) ? BKWARN : '') + BKHOWTEXT + '</div>';
   }
   function bkSize(v) { return String(Math.round(v * 100) / 100); }
   // a size to step up and down; v: 0 = nobody said one
@@ -2475,7 +2512,7 @@ h1.h2{font-size:1.3rem}
     return '<div class="hd"><h1>Basket group</h1><span class="tag gold">test</span></div>' +
       '<div class="srow" style="margin-top:.6rem"><span class="l" style="width:6rem"><b>Name</b></span><input class="in" type="text" maxlength="40" style="width:18rem" data-bk="gname" data-key="' + key + '" value="' + esc(bk.names[key] === undefined ? g.name : bk.names[key]) + '"></div>' +
       '<div class="srow"><span class="l" style="width:6rem"><b>Colour</b></span>' + bkTags(g.colour, attr, 'No colour') + '</div>' +
-      '<div class="sgrp"><h2>What comes off</h2><p>For every basket in the group that is set to "As its group".</p>' + bkChoices(null, g, cf) + '</div>' +
+      '<div class="sgrp"><h2>What comes off</h2><p>For every basket in the group that is set to "As its group".</p>' + bkChoices(null, g, cf) + '</div>' + bkHowBox(g, true, cf) +
       '<div class="sgrp"><h2>Baskets in it (' + n + ')</h2>' + (m || '<p class="mono">None yet.</p>') + (o ? '<p style="margin-top:.6rem">Add:</p><div>' + o + '</div>' : '') + '</div>' +
       '<div class="srow"><button class="btn" data-act="bkGroupDelete"' + attr + ' style="margin:0">' + (bk.sure === key ? 'Click again to delete the group' : 'Delete group') + '</button><span class="h">Its baskets stay, and go on doing what they do now.</span></div>';
   }
@@ -2483,7 +2520,7 @@ h1.h2{font-size:1.3rem}
   function bkCopy(p) { return { parts: ((p && p.parts) || []).slice(), layers: ((p && p.layers) || []).slice(), components: ((p && p.components) || []).slice() }; }
   function bkEdit(c, assign, name, group) {   // c: a config, an armour's profile, or null (empty); assign: a basket, or group: a group
     c = c || {};
-    bk.edit = { file: c.file || '', name: name || c.name || '', access: c.access || 'anyone', combat: c.combat !== false, auto: c.file ? !!c.auto : false, take: bkCopy(c.take), keep: bkCopy(c.keep), assign: assign || '', group: +group || 0, size: c.size || 1,
+    bk.edit = { file: c.file || '', name: name || c.name || '', access: c.access || 'anyone', combat: c.combat !== false, auto: c.file ? !!c.auto : false, take: bkCopy(c.take), keep: bkCopy(c.keep), assign: assign || '', group: +group || 0, size: c.size || 1, mode: c.mode === 'real' ? 'real' : 'visual', npcMode: c.npcMode === 'real' ? 'real' : 'visual', split: false,
       slots: (c.take && c.take.slots && c.take.slots.length) || (c.keep && c.keep.slots && c.keep.slots.length) ? 'Comes off by slot: ' + (((c.take || {}).slots || []).join(', ') || 'none') + '. Stays on by slot: ' + (((c.keep || {}).slots || []).join(', ') || 'none') + '.' : '', match: !!c.match, comments: !!c.comments };
     bk.sure = ''; bk.wait = false;
   }
@@ -2518,10 +2555,13 @@ h1.h2{font-size:1.3rem}
     }
     w += '</div><div class="sgrp"><h2>Size in the basket</h2><p>The pieces are made as big as the basket allows. If they are still too small or too big, change it here. An armour can have a size of its own (Worn or Library, "In a basket"), which wins.</p>' +
       '<div class="srow"><span class="l" style="width:14rem"><b>Size of the pieces</b></span>' + bkSizer('bkSizeSet', '', Math.abs(e.size - 1) > 0.001 ? e.size : 0, 1, 'As they fit') + '</div></div>';
-    w += '<div class="sgrp"><h2>Who and when</h2>' +
+    var own = who && (e.group ? bkSaid(who.mode) >= 0 || bkSaid(who.npcMode) >= 0 : bkSaid(who.mode) >= 0 || bkSaid(who.npcMode) >= 0 || (bkGroup(who.group) && (bkSaid(bkGroup(who.group).mode) >= 0 || bkSaid(bkGroup(who.group).npcMode) >= 0)));
+    w += '<div class="sgrp" data-how="1"><h2>How they undress</h2>' + bkHowRows('bkEdHow', '', e.mode === 'real' ? 1 : 0, e.npcMode === 'real' ? 1 : 0, e.split || e.mode !== e.npcMode, '') +
+      (own ? '<div class="note">' + esc(e.group ? who.name : bkTitle(who)) + ' (or its group) has a choice of its own for this, which wins over the file.</div>' : '') + (e.npcMode === 'real' ? BKWARN : '') + BKHOWTEXT + '</div>';
+    w += '<div class="sgrp"><h2>NPCs</h2>' +
       '<div class="srow"><span class="l" style="width:14rem"><b>Which NPCs may use it</b></span><span class="seg"><button class="' + (e.access !== 'owner' ? 'sel' : '') + '" data-act="bkSet" data-key="access" data-value="anyone">Anyone</button><button class="' + (e.access === 'owner' ? 'sel' : '') + '" data-act="bkSet" data-key="access" data-value="owner">Only its owner</button></span></div>' +
-      '<div class="srow"><span class="l" style="width:14rem"><b>NPCs dress for a fight</b></span><span class="seg"><button class="' + (e.combat ? 'sel' : '') + '" data-act="bkSet" data-key="combat" data-value="1">Yes</button><button class="' + (e.combat ? '' : 'sel') + '" data-act="bkSet" data-key="combat" data-value="">No</button></span></div>' +
-      '<div class="srow"><span class="l" style="width:14rem"><b>Use it for</b></span><span class="seg"><button class="' + (e.auto ? '' : 'sel') + '" data-act="bkSet" data-key="auto" data-value="">Baskets I pick it for</button><button class="' + (e.auto ? 'sel' : '') + '" data-act="bkSet" data-key="auto" data-value="1">Every basket on Automatic</button></span></div>' +
+      '<div class="srow"><span class="l" style="width:14rem"><b>NPCs dress for a fight</b></span><span class="seg"><button class="' + (e.combat ? 'sel' : '') + '" data-act="bkSet" data-key="combat" data-value="1">Yes</button><button class="' + (e.combat ? '' : 'sel') + '" data-act="bkSet" data-key="combat" data-value="">No</button></span></div></div>' +
+      '<div class="sgrp"><h2>Which baskets use it</h2><div class="srow"><span class="l" style="width:14rem"><b>Use it for</b></span><span class="seg"><button class="' + (e.auto ? '' : 'sel') + '" data-act="bkSet" data-key="auto" data-value="">Baskets I pick it for</button><button class="' + (e.auto ? 'sel' : '') + '" data-act="bkSet" data-key="auto" data-value="1">Every basket on Automatic</button></span></div>' +
       (e.match ? '<p class="mono">The file also has a "match" block (which baskets and actors it is for). It stays as it is.</p>' : '') + '</div>' +
       '<div class="srow"><button class="btn pri" data-act="bkSave" style="margin:0">' + (bk.wait ? 'Saving&hellip;' : who ? 'Save and use it for ' + esc(e.group ? who.name : bkTitle(who)) : 'Save') + '</button><button class="btn" data-act="bkCancel" style="margin:0 0 0 .5rem">Cancel</button><span class="grow"></span>' +
       (e.file ? '<button class="btn" data-act="bkDelete" data-file="' + esc(e.file) + '" style="margin:0">' + (bk.sure === e.file ? 'Click again to delete the file' : 'Delete file') + '</button>' : '') + '</div>';
@@ -2531,7 +2571,7 @@ h1.h2{font-size:1.3rem}
     var a = (state && state.actors) || null, i, j, s = '<div class="cap">Anchored baskets</div>', w = '<div class="hd"><h1>Baskets</h1><span class="tag gold">test</span></div>';
     var insp = '<h1 class="h2">What decides</h1><div class="sub" style="margin:.2rem 0 .6rem">For you and for every NPC that uses the basket.</div><div class="trace"><div class="step hit"><b>Your choice</b>for this basket: a JSON file, everything, or the armour\'s own plan</div>' +
       '<div class="step"><b>Automatic</b>the first JSON file that is for every basket (highest "priority" first)</div><div class="step"><b>The armour</b>the "basket" plan its author wrote, by place</div><div class="step"><b>Else</b>everything comes off</div></div>' +
-      '<div class="note" style="margin-top:.8rem;word-break:break-word">The pieces are hidden and a copy lies in the basket. Nothing is unequipped, unless the basket undresses you "Really"; nothing ever leaves an inventory. A change here counts from the next time the basket is used.</div>' +
+      '<div class="note" style="margin-top:.8rem;word-break:break-word">The pieces are hidden and a copy lies in the basket. Nothing is unequipped, unless a basket is set to "Really"; nothing ever leaves an inventory. A change here counts from the next time the basket is used.</div>' +
       '<div class="note" style="margin-top:.6rem;word-break:break-word">Pieces you set to "Always show" or "Always hide", and pieces that are "undress": false, never come off by layer or piece.</div>';
     if (!a) return { side: s, work: w + '<div class="note bad">This OMR version does not report baskets to the menu.</div>', insp: insp };
     if (!a.on) return { side: s + '<div class="sub" style="margin-left:.4rem">Off.</div>', work: w + '<div class="note">The basket manager needs bActors = 1 in OpenMeshReplacer.ini, section [Actors] (applies after a game restart).</div>', insp: insp };
@@ -2573,7 +2613,7 @@ h1.h2{font-size:1.3rem}
     for (i = 0; i < gs.length; ++i) w += '<button class="' + (mine === gs[i] ? 'sel' : '') + '" data-act="bkJoin"' + f + ' data-group="' + gs[i].id + '">' + esc(gs[i].name) + '</button>';
     w += '</span><button class="btn" data-act="bkJoin"' + f + ' data-group="-1" style="margin:0 0 0 .5rem" title="A new group with this basket in it, doing what this basket does now">New group</button>' +
       (mine ? '<button class="btn" data-act="bkGroupSel" data-group="' + mine.id + '" style="margin:0 0 0 .5rem">Open group</button>' : '') + '</div>';
-    w += '<div class="sgrp"><h2>What comes off</h2>' + bkChoices(b, null, cf) + '</div>';
+    w += '<div class="sgrp"><h2>What comes off</h2>' + bkChoices(b, null, cf) + '</div>' + bkHowBox(b, false, cf);
 
     var ar = state.armors || [], plans = '';
     for (i = 0; i < ar.length; ++i) {
@@ -2588,16 +2628,24 @@ h1.h2{font-size:1.3rem}
     w += '<div class="sgrp"><h2>The armours\' own plans</h2><p>From the "basket" block of each armour\'s JSON. The first one whose place fits is used' + (plans ? '; "here" is what you would get now.' : '.') + '</p>' + (plans || '<p class="mono">No loaded armour has one: everything comes off.</p>') + '</div>';
 
     w += '<div class="sgrp"><h2>Owner</h2><p>A follower you send to an empty basket with the command key becomes its owner.</p><div class="srow"><span class="l" style="width:14rem"><b>' + esc(b.owner || 'Nobody') + '</b></span>' + (b.owner ? '<button class="btn" data-act="acRelease" data-basket="' + esc(b.ref) + '" style="margin:0">Release owner</button>' : '') + '</div>' +
-      '<div class="srow"><span class="l" style="width:14rem"><b>Undress</b></span><span class="seg" title="Really: what comes off completely is also unequipped, so other mods see you undressed. It stays in your inventory."><button class="' + (b.mode < 0 ? 'sel' : '') + '" data-act="acMode" data-basket="' + esc(b.ref) + '" data-mode="-1">As the file says</button><button class="' + (b.mode === 0 ? 'sel' : '') + '" data-act="acMode" data-basket="' + esc(b.ref) + '" data-mode="0">Visually</button><button class="' + (b.mode === 1 ? 'sel' : '') + '" data-act="acMode" data-basket="' + esc(b.ref) + '" data-mode="1">Really</button></span><span class="h">"Really" is for you: the items are unequipped until you get dressed from this basket. An item with a part still on stays equipped. NPCs are only undressed visually.</span></div></div>' + realBox() +
+      '</div>' + realBox() +
       '<div class="sgrp"><h2>Anchor</h2><p>' + (b.loaded ? 'Released, it is an ordinary basket again: you can pick it up. Whoever undressed into it gets dressed.' : 'This basket is not loaded. Go there to release it properly; forgotten from here, it stays where it is, still enlarged.') + '</p><div class="srow">' +
       (b.yours ? '<span class="h" style="margin-left:0">Your clothes are in it: get dressed first.</span>' : '<button class="btn" data-act="bkFree"' + f + ' style="margin:0">' + (bk.sure === b.ref ? 'Click again to confirm' : b.loaded ? 'Release basket' : 'Forget basket') + '</button>') + '</div></div>';
     return { side: s, work: w, insp: insp };
   }
-  function realBox() {   // 0.5.3: what is really off, wherever its basket is
+  function realBox() { return realNpcs() + realYou(); }
+  function realNpcs() {   // 0.5.4: what NPCs really took off
+    var r = ((state && state.actors) || {}).real || [], h = '', i;
+    if (!r.length) return '';
+    for (i = 0; i < r.length; ++i) h += '<div class="srow"><span class="l" style="width:14rem"><b>' + esc(r[i].who) + '</b></span><span class="h">' + esc(r[i].name) + (r[i].back ? ' &middot; goes back on' : '') + '</span></div>';
+    return '<div class="sgrp"><h2>Really taken off by NPCs</h2><p>Unequipped, but still in their inventory. They get it back from their basket, when you leave the place, in a fight, and after loading.</p>' + h +
+      '<div class="srow"><button class="btn" data-act="acRealBack" style="margin:0">Dress all NPCs</button><span class="h">Everyone listed here, wherever they are. Who is not near you is dressed when you meet again.</span></div></div>';
+  }
+  function realYou() {   // 0.5.3: what is really off, wherever its basket is
     var r = (state && state.real) || [], h = '', i;
     if (!r.length) return '';
     for (i = 0; i < r.length; ++i) h += '<div class="srow"><span class="l" style="width:14rem"><b>' + esc(r[i].name) + '</b></span><span class="h">in ' + esc(r[i].label || 'basket ' + r[i].basket) + '</span></div>';
-    return '<div class="sgrp"><h2>Really taken off</h2><p>Unequipped, but still in your inventory. They stay off until you get dressed from their basket, also after leaving the place or loading.</p>' + h +
+    return '<div class="sgrp"><h2>Really taken off by you</h2><p>Unequipped, but still in your inventory. They stay off until you get dressed from their basket, also after leaving the place or loading.</p>' + h +
       '<div class="srow"><button class="btn" data-act="realBack" style="margin:0">Get everything back</button><span class="h">If a basket is lost or far away. What has no free place is only freed for wearing.</span></div></div>';
   }
   document.addEventListener('input', function (ev) {
@@ -2966,7 +3014,19 @@ h1.h2{font-size:1.3rem}
       $('status').textContent = 'Choice saved.';
     }
     else if (act === 'realBack') { send({ cmd: 'realBack' }); $('status').textContent = 'You get everything back as soon as the game goes on.'; }
-    else if (act === 'acMode') { send({ cmd: 'actorBasketMode', basket: t.getAttribute('data-basket'), mode: +t.getAttribute('data-mode') }); $('status').textContent = 'Basket ' + t.getAttribute('data-basket') + ': mode changed. Kept in the save.'; }
+    else if (act === 'acRealBack') { send({ cmd: 'actorRealBack' }); $('status').textContent = 'They get everything back as soon as the game goes on.'; }
+    else if (act === 'bkEdHow' && bk.edit) { var ew = t.getAttribute('data-who'), ev2 = t.getAttribute('data-mode') === '1' ? 'real' : 'visual'; if (ew !== 'npcs') bk.edit.mode = ev2; if (ew !== 'player') bk.edit.npcMode = ev2; }
+    else if (act === 'bkSplit' && bk.edit) { bk.edit.split = t.getAttribute('data-on') === '1'; if (!bk.edit.split) bk.edit.npcMode = bk.edit.mode; }
+    else if (act === 'bkHow' || act === 'bkSplit') {   // how you, NPCs or everyone undress, for a basket or a group
+      var hg = bkGroup(t.getAttribute('data-group')), ho = hg || bkFind(state.actors.baskets, 'ref', t.getAttribute('data-key')); if (!ho) return;
+      var hk = hg ? 'g' + hg.id : ho.ref, hw = t.getAttribute('data-who') || 'everyone', hm = +t.getAttribute('data-mode');
+      if (act === 'bkSplit') { bk.split[hk] = t.getAttribute('data-on') === '1'; hm = bkSaid(ho.mode); }
+      if (act === 'bkHow' || (!bk.split[hk] && hm !== bkSaid(ho.npcMode))) {
+        if (hw !== 'npcs') ho.mode = hm; if (hw !== 'player') ho.npcMode = hm;   // at once; the next update confirms
+        send(hg ? { cmd: 'actorGroupSet', group: hg.id, field: hw, value: String(hm) } : { cmd: 'actorBasketUndress', basket: ho.ref, who: hw, mode: hm });
+        $('status').textContent = (hg ? hg.name : bkTitle(ho)) + ': changed, from the next time it is used. Kept in the save.';
+      }
+    }
     else if (act === 'bkSel') { bk.sel = t.getAttribute('data-key'); bk.group = 0; bk.edit = null; bk.sure = ''; $('workNew').scrollTop = 0; }
     else if (act === 'bkGroupSel') { bk.group = +t.getAttribute('data-group'); bk.edit = null; bk.sure = ''; $('workNew').scrollTop = 0; }
     else if (act === 'bkJoin') {
@@ -3004,7 +3064,7 @@ h1.h2{font-size:1.3rem}
     else if (act === 'bkNew') { bkEdit(null, t.getAttribute('data-key') || '', '', t.getAttribute('data-group')); $('workNew').scrollTop = 0; }
     else if (act === 'bkFrom') {
       var ba = bkFind(state.armors, 'file', t.getAttribute('data-file')), bp = ba && ba.basket && ba.basket[+t.getAttribute('data-i')]; if (!bp) return;
-      bkEdit({ take: bp.take, keep: bp.keep }, t.getAttribute('data-key'), bp.name); $('workNew').scrollTop = 0;
+      bkEdit({ take: bp.take, keep: bp.keep, mode: bp.mode, npcMode: bp.npcMode }, t.getAttribute('data-key'), bp.name); $('workNew').scrollTop = 0;
     }
     else if (act === 'bkPick' && bk.edit) {
       var bn = t.getAttribute('data-kind'), bkey = t.getAttribute('data-key'), bval = t.getAttribute('data-value'), rest = function (x) { return x !== bkey; };
@@ -3016,7 +3076,7 @@ h1.h2{font-size:1.3rem}
     else if (act === 'bkCancel') { bk.edit = null; bk.sure = ''; bk.wait = false; }
     else if (act === 'bkSave' && bk.edit) {
       if (!trim(bk.edit.name)) { $('status').textContent = 'Give it a name first.'; return; }
-      send({ cmd: 'actorConfigSave', file: bk.edit.file, basket: bk.edit.assign, group: bk.edit.group, config: { size: bk.edit.size, name: trim(bk.edit.name), access: bk.edit.access, combat: bk.edit.combat, auto: bk.edit.auto, take: bk.edit.take, keep: bk.edit.keep } });
+      send({ cmd: 'actorConfigSave', file: bk.edit.file, basket: bk.edit.assign, group: bk.edit.group, config: { size: bk.edit.size, name: trim(bk.edit.name), access: bk.edit.access, combat: bk.edit.combat, auto: bk.edit.auto, undressMode: { player: bk.edit.mode, npcs: bk.edit.npcMode }, take: bk.edit.take, keep: bk.edit.keep } });
       bk.wait = true; $('status').textContent = 'Writing the file...';
     }
     else if (act === 'bkDelete') {

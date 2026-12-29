@@ -1830,6 +1830,7 @@ namespace OMR::ArmorFade
 				g["keepFiles"]           = s.keepFiles;
 				g["keepKeywords"]        = s.keepKeywords;
 			g["realUndress"]         = s.realUndress;  // 0.5.3
+			g["realUndressNpcs"]     = s.realUndressNpcs;  // 0.5.4
 			g["realBlockWear"]       = s.realBlockWear;
 				state["settings"]        = std::move(g);
 			}
@@ -1929,7 +1930,7 @@ namespace OMR::ArmorFade
 							return nlohmann::json{ { "set", a_pick.set }, { "parts", a_pick.parts }, { "layers", a_pick.layers }, { "components", a_pick.components } };
 						};
 						plans.push_back({ { "id", profile.id }, { "name", profile.name }, { "take", pick(profile.take) }, { "keep", pick(profile.keep) }, { "conditions", profile.conditions.items.size() },
-							{ "valid", profile.conditions.valid }, { "now", now == &profile } });
+							{ "valid", profile.conditions.valid }, { "now", now == &profile }, { "mode", profile.real ? "real" : "visual" }, { "npcMode", profile.realNpcs ? "real" : "visual" } });
 					}
 				}
 				a["bundle"]      = Definitions::BundleState(*d);    // 0 none, 1 merged, 2 not merged (off at game start)
@@ -2163,7 +2164,7 @@ namespace OMR::ArmorFade
 						{ "fBasketScale", 's', 0.5f, 3.0f, false }, { "bManageHeadgear", 'b', 0, 1, false },
 						{ "fEffectScale", 's', 0.1f, 3.0f, false }, { "bActorAnimations", 'b', 0, 1, false },
 						{ "bUndressUndefined", 'b', 0, 1, false }, { "bKeepFiles", 'b', 0, 1, true }, { "bKeepKeywords", 'b', 0, 1, true },
-						{ "bRealUndress", 'b', 0, 1, false }, { "bRealBlockWear", 'b', 0, 1, false } };
+						{ "bRealUndress", 'b', 0, 1, false }, { "bRealUndressNpcs", 'b', 0, 1, false }, { "bRealBlockWear", 'b', 0, 1, false } };
 					const auto  key   = c.value("key", std::string());
 					const Known* known = nullptr;
 					for (const auto& k : kKnown) {

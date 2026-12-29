@@ -4,7 +4,7 @@ An SKSE plugin for Skyrim Special Edition that splits an armor into **layers** a
 them while you play, from a JSON file. Rules use **conditions** in the same format as Open Animation Replacer: weapon drawn,
 sneaking, in a city, at home, a keyword, any vanilla condition function.
 
-The armor stays equipped the whole time, so armor rating, enchantments and perks keep working. Armor authors need no plugin
+The armor stays equipped, so armor rating, enchantments and perks keep working. (Only a basket you set to "Really" unequips it.) Armor authors need no plugin
 and no script of their own, and anyone can write the JSON for an existing armor.
 
 **Download:** [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/203962)
@@ -14,7 +14,8 @@ and no script of their own, and anyone can write the JSON for an existing armor.
 - Layers, components and rules, with fades, delays and conjuration-style transitions
 - Texture sets and SMP physics files per component
 - The skin, head and hair under hidden pieces are shown again
-- Undressing piece by piece, on the floor or into a basket, and dressing again
+- Undressing piece by piece, on the floor or into a basket, and dressing again; a basket can also really unequip the items,
+  for you and for NPCs
 - Works on NPCs who wear the same armor
 - Underlayers: a mesh from another mod worn under what you have on, without an equipment slot
 - An optional in-game menu for [PrismaUI](docs/user-guide.md#the-menu-needs-prismaui), with an editor for definitions

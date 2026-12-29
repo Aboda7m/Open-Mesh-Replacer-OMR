@@ -29,26 +29,35 @@ namespace OMR::Real
 			bool                 off    = false;  // seen unequipped (else: asked, on its way)
 			float                age    = 0.0f;   // since it was last asked to come off
 			int                  fights = 0;
+			// NPCs: it is to be given back
+			bool back  = false;
+			bool asked = false;
+			int  tries = 0;
 		};
 
 		// The lock is for the data alone: nothing of the game is called while it is held (equip events come back into Ours).
 		std::mutex                              s_lock;
 		std::vector<Entry>                      s_entries;
-		std::map<RE::FormID, Clock::time_point> s_ours;    // equipped or unequipped by OMR just now
+		std::map<std::pair<RE::FormID, RE::FormID>, Clock::time_point> s_ours;  // (actor, item) equipped or unequipped by OMR just now
 		std::map<RE::FormID, std::string>       s_back;    // Back(): basket (0: all) -> why
 		int                                     s_serial = 0;
 		bool                                    s_settle = false;  // a ledger was loaded
 		float                                   s_checkIn = 0.0f;
+		constexpr RE::FormID                    kPlayer   = 0x14;
+
+		std::map<RE::FormID, std::vector<Entry>> s_npcs;  // by actor (from omr/Actors' tick alone: no lock)
+		float                                    s_npcIn = 0.0f;
 
 		std::vector<Entry> Copy()
 		{
 			const std::scoped_lock lock(s_lock);
 			return s_entries;
 		}
-		void Mark(RE::FormID a_item)
+		void Mark(RE::Actor* a_actor, RE::FormID a_item)
 		{
 			const std::scoped_lock lock(s_lock);
-			s_ours[a_item] = Clock::now() + kOursFor;
+			std::erase_if(s_ours, [](const auto& a_entry) { return a_entry.second < Clock::now(); });
+			s_ours[{ a_actor->GetFormID(), a_item }] = Clock::now() + kOursFor;
 		}
 		void Erase(int a_serial)
 		{
@@ -166,10 +175,48 @@ namespace OMR::Real
 
 		void Unequip(RE::Actor* a_player, RE::TESObjectARMO* a_armor, RE::ExtraDataList* a_list)
 		{
-			Mark(a_armor->GetFormID());
+			Mark(a_player, a_armor->GetFormID());
 			if (auto* manager = RE::ActorEquipManager::GetSingleton()) {
 				manager->UnequipObject(a_player, a_armor, a_list, 1, nullptr, true, false, false);  // queued, without its sound
 			}
+		}
+
+		void Equip(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const Baskets::LedgerEntry& a_data)
+		{
+			const auto id   = a_armor->GetFormID();
+			auto*      list = ListOf(a_actor, id, &a_data, false);
+			Mark(a_actor, id);
+			if (auto* manager = RE::ActorEquipManager::GetSingleton()) {
+				manager->EquipObject(a_actor, a_armor, list, 1, nullptr, true, false, false);
+			}
+			logger::info("[Real] '{}' {:08X} is equipped again{} ({}).", NameOf(id), id, a_actor->IsPlayerRef() ? std::string() : std::format(" on {:08X}", a_actor->GetFormID()),
+				list ? "with its extra data" : "plain");
+		}
+
+		// Can this worn item be unequipped? True: a_entry says what it is, a_list is the worn instance's.
+		bool Prepare(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, Entry& a_entry, RE::ExtraDataList*& a_list, std::string& a_why)
+		{
+			if (!a_actor || !a_armor || !RE::ActorEquipManager::GetSingleton()) {
+				a_why = "the game's equip manager is not there";
+				return false;
+			}
+			const auto id      = a_armor->GetFormID();
+			const auto carried = Look(a_actor, { id });
+			const auto it      = carried.find(id);
+			if (it == carried.end() || !it->second.worn) {
+				a_why = "it is not worn any more";
+				return false;
+			}
+			if (it->second.quest) {
+				a_why = "it is a quest item";
+				return false;
+			}
+			a_list             = ListOf(a_actor, id, nullptr, true);
+			a_entry.item.item  = id;
+			a_entry.data.item  = id;
+			a_entry.data.slots = Compat::SlotMask(a_armor);
+			Describe(a_list, a_entry.data);
+			return true;
 		}
 
 		std::string Place(RE::FormID a_basket)
@@ -184,31 +231,16 @@ namespace OMR::Real
 
 	bool TakeOff(RE::Actor* a_player, RE::TESObjectARMO* a_armor, RE::FormID a_basket, const std::string& a_part, std::vector<std::string> a_keys, std::string& a_why)
 	{
-		if (!a_player || !a_armor || !RE::ActorEquipManager::GetSingleton()) {
-			a_why = "the game's equip manager is not there";
+		RE::ExtraDataList* list = nullptr;
+		Entry              entry;
+		if (!Prepare(a_player, a_armor, entry, list, a_why)) {
 			return false;
 		}
-		const auto id      = a_armor->GetFormID();
-		const auto carried = Look(a_player, { id });
-		const auto it      = carried.find(id);
-		if (it == carried.end() || !it->second.worn) {
-			a_why = "it is not worn any more";
-			return false;
-		}
-		if (it->second.quest) {
-			a_why = "it is a quest item";
-			return false;
-		}
-		auto* list = ListOf(a_player, id, nullptr, true);
-		Entry entry;
-		entry.item.item     = id;
+		const auto id       = a_armor->GetFormID();
 		entry.item.basket   = a_basket;
 		entry.item.part     = a_part;
 		entry.item.keys     = std::move(a_keys);
-		entry.data.item     = id;
-		entry.data.slots    = Compat::SlotMask(a_armor);
 		entry.data.claimant = std::format("basket:{:08X}", a_basket);
-		Describe(list, entry.data);
 		{
 			// written before it is asked for: a save in between only finds it worn again and forgets it
 			const std::scoped_lock lock(s_lock);
@@ -237,12 +269,7 @@ namespace OMR::Real
 			logger::info("[Real] {:08X} is no longer carried: nothing to put back on.", id);
 			return false;
 		}
-		auto* list = ListOf(a_player, id, &it->data, false);
-		Mark(id);
-		if (auto* manager = RE::ActorEquipManager::GetSingleton()) {
-			manager->EquipObject(a_player, armor, list, 1, nullptr, true, false, false);
-		}
-		logger::info("[Real] '{}' {:08X} is equipped again ({}).", NameOf(id), id, list ? "with its extra data" : "plain");
+		Equip(a_player, armor, it->data);
 		return true;
 	}
 
@@ -268,7 +295,6 @@ namespace OMR::Real
 			s_checkIn = kCheckEvery;
 			back.swap(s_back);
 			settle = std::exchange(s_settle, false);
-			std::erase_if(s_ours, [](const auto& a_entry) { return a_entry.second < Clock::now(); });
 		}
 		const auto let = [&](const Entry& a_entry) {
 			Erase(a_entry.item.serial);
@@ -413,10 +439,12 @@ namespace OMR::Real
 		return out;
 	}
 
-	bool Ours(RE::FormID a_item)
+	bool Ours(RE::FormID a_item) { return Ours(kPlayer, a_item); }
+
+	bool Ours(RE::FormID a_actor, RE::FormID a_item)
 	{
 		const std::scoped_lock lock(s_lock);
-		const auto             it = s_ours.find(a_item);
+		const auto             it = s_ours.find({ a_actor, a_item });
 		return it != s_ours.end() && it->second >= Clock::now();
 	}
 
@@ -450,7 +478,7 @@ namespace OMR::Real
 		const std::scoped_lock lock(s_lock);
 		s_entries.clear();
 		s_back.clear();
-		s_ours.clear();
+		std::erase_if(s_ours, [](const auto& a_entry) { return a_entry.first.first == kPlayer; });
 		for (auto& data : a_entries) {
 			Entry entry;
 			entry.item.serial = ++s_serial;
@@ -466,5 +494,264 @@ namespace OMR::Real
 		s_checkIn = 0.0f;
 	}
 
-	void Clear() { SetLedger({}); }
+	void Clear()
+	{
+		SetLedger({});
+		s_npcs.clear();
+	}
+
+	// ── 0.5.4: NPCs ─────────────────────────────────────────────────────────────────────────────────────────────
+	bool NpcTakeOff(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::string& a_claimant, const std::string& a_part, std::vector<std::string> a_keys, std::string& a_why)
+	{
+		RE::ExtraDataList* list = nullptr;
+		Entry              entry;
+		if (!Prepare(a_actor, a_armor, entry, list, a_why)) {
+			return false;
+		}
+		entry.item.serial   = ++s_serial;
+		entry.item.basket   = Baskets::BasketOf(a_claimant);
+		entry.item.part     = a_part;
+		entry.item.keys     = std::move(a_keys);
+		entry.data.claimant = a_claimant;
+		logger::info("[Real] {:08X}: '{}' {:08X} is unequipped ({}, {}, unique id {}, enchantment {:08X}, health {:.2f}). It stays in the inventory.", a_actor->GetFormID(),
+			NameOf(entry.item.item), entry.item.item, a_claimant, a_part, entry.data.unique, entry.data.enchant, entry.data.health);
+		s_npcs[a_actor->GetFormID()].push_back(std::move(entry));  // first: a save in between only finds it worn again
+		Unequip(a_actor, a_armor, list);
+		return true;
+	}
+
+	void NpcBack(RE::FormID a_actor, const char* a_why)
+	{
+		const auto it = s_npcs.find(a_actor);
+		if (it == s_npcs.end()) {
+			return;
+		}
+		int count = 0;
+		for (auto& entry : it->second) {
+			count += entry.back ? 0 : 1;
+			entry.back = true;
+		}
+		if (count) {
+			logger::info("[Real] {:08X} gets {} item(s) back ({}).", a_actor, count, a_why);
+		}
+	}
+
+	void NpcForget(RE::FormID a_actor, std::vector<std::string>* a_keys)
+	{
+		if (const auto it = s_npcs.find(a_actor); it != s_npcs.end()) {
+			for (const auto& entry : it->second) {
+				if (a_keys) {
+					a_keys->insert(a_keys->end(), entry.item.keys.begin(), entry.item.keys.end());
+				}
+			}
+			s_npcs.erase(it);
+		}
+	}
+
+	std::vector<NpcNews> NpcUpdate(float a_delta, const std::function<bool(RE::FormID, const std::string&)>& a_held)
+	{
+		std::vector<NpcNews> news;
+		if (s_npcs.empty()) {
+			return news;
+		}
+		for (auto& [id, entries] : s_npcs) {
+			for (auto& entry : entries) {
+				entry.age += a_delta;
+			}
+		}
+		if ((s_npcIn -= a_delta) > 0.0f) {
+			return news;
+		}
+		s_npcIn         = kCheckEvery;
+		using What      = NpcNews::What;
+		using LedgerAct = Baskets::LedgerAct;
+		using BackAct   = Baskets::BackAct;
+		for (auto& [id, entries] : s_npcs) {
+			auto* form  = RE::TESForm::LookupByID(id);
+			auto* actor = form ? form->As<RE::Actor>() : nullptr;
+			if (actor && actor->IsDead()) {  // nothing is put on a corpse
+				for (auto& entry : entries) {
+					news.push_back({ What::kLost, id, entry.item.item, entry.item.keys });
+				}
+				entries.clear();
+				continue;
+			}
+			if (!actor || !actor->Is3DLoaded() || actor->IsDisabled()) {  // not here: later. What was asked of it may have been dropped with its 3D
+				for (auto& entry : entries) {
+					entry.asked = false;
+					entry.tries = 0;
+					entry.age   = 0.0f;
+				}
+				continue;
+			}
+			std::set<RE::FormID> items;
+			for (const auto& entry : entries) {
+				items.insert(entry.item.item);
+			}
+			const auto carried = Look(actor, items);
+			const auto who     = std::string(actor->GetDisplayFullName() ? actor->GetDisplayFullName() : "?");
+			for (auto it = entries.begin(); it != entries.end();) {
+				auto&      entry = *it;
+				const auto item  = entry.item.item;
+				const auto found = carried.find(item);
+				const int  count = found != carried.end() ? found->second.count : 0;
+				const bool worn  = found != carried.end() && found->second.worn;
+				auto*      armor = ArmorOf(item);
+				bool       done  = false;
+				const auto tell  = [&](What a_what, const char* a_text) {
+					logger::info("[Real] {} {:08X}: '{}' {:08X} {}.", who, id, NameOf(item), item, a_text);
+					news.push_back({ a_what, id, item, entry.item.keys });
+				};
+				if (entry.back) {
+					if (a_held(id, PileKey(entry.item.serial))) {
+						++it;
+						continue;
+					}
+					auto taken = WornSlots(actor);
+					for (const auto& other : entries) {  // asked for a moment ago: as good as worn
+						taken |= &other != &entry && other.asked ? other.data.slots : 0u;
+					}
+					const bool room = (taken & entry.data.slots) == 0;
+					switch (armor ? Baskets::JudgeBack({ count, worn, entry.off, entry.asked, entry.age, entry.tries, room }) : BackAct::kGone) {
+					case BackAct::kWait:
+						break;
+					case BackAct::kEquip:
+						if (!entry.asked) {
+							news.push_back({ What::kOn, id, item, entry.item.keys });
+						}
+						entry.off   = true;
+						entry.asked = true;
+						entry.age   = 0.0f;
+						++entry.tries;
+						Equip(actor, armor, entry.data);
+						break;
+					case BackAct::kDone:
+						tell(What::kOn, "is worn again");
+						done = true;
+						break;
+					case BackAct::kGone:
+						tell(What::kLost, "is no longer carried: nothing to put back on");
+						done = true;
+						break;
+					case BackAct::kNoRoom:
+						tell(What::kOn, "stays in the inventory: something else is worn there now");
+						done = true;
+						break;
+					case BackAct::kGiveUp:
+						tell(What::kOn, "could not be equipped after three tries: it stays in the inventory");
+						done = true;
+						break;
+					}
+				} else {
+					switch (Baskets::Judge({ count, 1, worn, entry.off, entry.age, entry.fights, true })) {
+					case LedgerAct::kNone:
+						break;
+					case LedgerAct::kSeenOff:
+						tell(What::kOff, "is off");
+						entry.off = true;
+						break;
+					case LedgerAct::kCalm:
+						entry.fights = 0;
+						break;
+					case LedgerAct::kGone:
+						tell(What::kLost, "is no longer carried: it leaves the basket");
+						done = true;
+						break;
+					case LedgerAct::kNotOff:
+						tell(What::kNotOff, "could not be unequipped (something holds it on, or puts it back at once): it is only hidden");
+						done = true;
+						break;
+					case LedgerAct::kTakenOut:
+						tell(What::kKeeps, "was put on again and again, by the NPC's AI or another mod: it keeps it on");
+						done = true;
+						break;
+					case LedgerAct::kOffAgain:
+						logger::info("[Real] {} {:08X}: '{}' {:08X} was put on again (time {}): unequipped once more.", who, id, NameOf(item), item, entry.fights + 1);
+						entry.off = false;
+						entry.age = 0.0f;
+						++entry.fights;
+						if (armor) {
+							Unequip(actor, armor, ListOf(actor, item, nullptr, true));
+						}
+						break;
+					}
+				}
+				it = done ? entries.erase(it) : std::next(it);
+			}
+		}
+		std::erase_if(s_npcs, [](const auto& a_entry) { return a_entry.second.empty(); });
+		return news;
+	}
+
+	namespace
+	{
+		template <class F>
+		bool AnyOf(RE::FormID a_actor, F a_test)
+		{
+			const auto it = s_npcs.find(a_actor);
+			return it != s_npcs.end() && std::ranges::any_of(it->second, a_test);
+		}
+	}
+
+	bool NpcHas(RE::FormID a_actor) { return AnyOf(a_actor, [](const Entry&) { return true; }); }
+	bool NpcWaiting(RE::FormID a_actor) { return AnyOf(a_actor, [](const Entry& a_entry) { return !a_entry.back && !a_entry.off; }); }
+	bool NpcDressing(RE::FormID a_actor) { return AnyOf(a_actor, [](const Entry& a_entry) { return a_entry.back; }); }
+	bool NpcHolds(RE::FormID a_actor, RE::FormID a_item)
+	{
+		return AnyOf(a_actor, [&](const Entry& a_entry) { return a_entry.item.item == a_item; });
+	}
+	bool NpcKeeps(RE::FormID a_actor, const std::string& a_dropKey)
+	{
+		return AnyOf(a_actor, [&](const Entry& a_entry) { return !a_entry.asked && std::ranges::find(a_entry.item.keys, a_dropKey) != a_entry.item.keys.end(); });
+	}
+
+	std::vector<NpcItem> NpcItems(RE::FormID a_actor)
+	{
+		std::vector<NpcItem> out;
+		if (const auto it = s_npcs.find(a_actor); it != s_npcs.end()) {
+			for (const auto& entry : it->second) {
+				out.push_back({ entry.item.item, entry.item.part, PileKey(entry.item.serial), entry.back });
+			}
+		}
+		return out;
+	}
+
+	std::vector<RE::FormID> NpcActors()
+	{
+		std::vector<RE::FormID> out;
+		for (const auto& [id, entries] : s_npcs) {
+			out.push_back(id);
+		}
+		return out;
+	}
+
+	Baskets::Ledger NpcLedger()
+	{
+		Baskets::Ledger out;
+		for (const auto& [id, entries] : s_npcs) {
+			for (const auto& entry : entries) {
+				out[id].push_back(entry.data);
+			}
+		}
+		return out;
+	}
+
+	void SetNpcLedger(const Baskets::Ledger& a_ledger)
+	{
+		s_npcs.clear();
+		s_npcIn = 0.0f;
+		for (const auto& [id, list] : a_ledger) {
+			for (const auto& data : list) {
+				Entry entry;
+				entry.item.serial = ++s_serial;
+				entry.item.item   = data.item;
+				entry.item.basket = Baskets::BasketOf(data.claimant);
+				entry.item.part   = Claims::PartOf(data.slots);
+				entry.data        = data;
+				entry.off         = true;
+				entry.back        = true;
+				s_npcs[id].push_back(std::move(entry));
+			}
+		}
+	}
 }

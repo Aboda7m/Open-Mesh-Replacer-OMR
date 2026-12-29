@@ -40,8 +40,9 @@
 //    basket or onto the floor, and a session's end puts them back on with the dress clips (when: omr/Timeline.h).
 //    Not for other actors yet: fades, texture sets, physics files, bone poses, hair under a hidden hood component, the
 //    entries of Underlayers/*.json (the player's alone).
-//  - Real mode is read everywhere and carried through the claims, but nothing is unequipped in this build: a real
-//    claim acts visually and says so in the log. The ledger format exists (omr/Baskets.h).
+//  - 0.5.4 real mode: a basket or script session that asks for it also unequips, once its clips have ended, every item of
+//    which nothing is left to see (UnequipHidden; omr/Real does it, keeps the ledger and gives everything back when the
+//    session ends). A rule's "mode": "real" only hides.
 //  - The player is NOT on this executor: the player's armour is still omr/ArmorFade.
 //
 // Threads: Tick runs in the player's update, and in ArmorFade's paused pass while a menu pauses the game. Everything

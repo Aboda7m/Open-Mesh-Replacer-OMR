@@ -7,8 +7,14 @@
 // A config is reusable: it says how a basket undresses whoever uses it. Which config one anchored basket uses, its
 // name and its owner are your choice for that basket in that save (menu: Baskets) and live in the co-save.
 //
-// "undressMode": "visual" (also when missing): the pieces are hidden, the actor still wears them. "real" (0.5.3): your items are also unequipped; NPCs are undressed visually either way.
-//                "real": read and shown, but this version unequips nothing: it acts as visual and says so in the log.
+// "undressMode": "visual" (also when missing): the pieces are hidden, the items stay equipped. "real": the items are unequipped
+//                too, so other mods see bare slots; they stay in the inventory.
+//                { "player": "real", "npcs": "visual" }   you and NPCs, each (one that is missing: visual)
+//                { "everyone": "real" }                   both
+//                "real"                                   the form of 0.5.3: you only
+//                WARNING for "npcs" / "everyone": it changes what NPCs wear. Outfit and follower mods, and the game's own AI,
+//                may dress them again or get confused. OMR 0.5.3 reads the forms in { } as visual.
+//                A choice made in the menu for a basket or its group wins over the file.
 // "access":      "anyone" (default): any actor that activates the basket uses it. "owner": only its owner.
 // "take":        what comes off. Missing: everything. Any of:
 //                "layers":     layer ids of armour definitions ("plate")

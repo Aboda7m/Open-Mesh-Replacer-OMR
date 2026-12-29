@@ -101,10 +101,14 @@ namespace OMR
 			"bBasketSpike = 0\n"
 			"; scale of an anchored basket (1.0 = vanilla size; 0.5 to 3.0)\n"
 			"fBasketScale = 1.5\n"
-			"; (0.5.3) a basket can undress you for real (menu, Baskets: \"Undress\"; or \"undressMode\": \"real\" in a JSON): what came off\n"
+			"; (0.5.3) a basket can undress you for real (menu, Baskets: \"How they undress\"; or \"undressMode\" in a JSON): what came off\n"
 			"; completely is also unequipped, so other mods see you undressed. It stays in your inventory and off, also after leaving\n"
-			"; the cell or loading, until you get dressed from that basket. 0 = every basket is visual only. For NPCs it is always visual\n"
+			"; the cell or loading, until you get dressed from that basket. 0 = for you every basket is visual only\n"
 			"bRealUndress = 1\n"
+			"; (0.5.4) the same for NPCs, only where you set a basket to it (or a script asks for it). WARNING: this changes what NPCs\n"
+			"; wear. Mods that manage outfits or followers, and the game's own AI, may dress them again or get confused. Try it on a\n"
+			"; save you can go back to. Nothing ever leaves an NPC's inventory. 0 = for NPCs every basket is visual only\n"
+			"bRealUndressNpcs = 1\n"
 			"; 1 = what lies in such a basket cannot be worn from the inventory (a message says where it is); 0 = wearing it takes it\n"
 			"; out of the basket\n"
 			"bRealBlockWear = 1\n"
@@ -455,6 +459,8 @@ namespace OMR
 					basketSpike = asBool();
 				} else if (key == "brealundress") {
 					realUndress = asBool();
+				} else if (key == "brealundressnpcs") {
+					realUndressNpcs = asBool();
 				} else if (key == "brealblockwear") {
 					realBlockWear = asBool();
 				} else if (key == "fbasketscale") {

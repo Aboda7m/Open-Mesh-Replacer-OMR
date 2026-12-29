@@ -137,7 +137,8 @@ namespace OMR::Definitions
 		Conditions::ConditionList conditions;
 		BasketPick                take;  // not written: everything; written: only what it names
 		BasketPick                keep;  // what stays on even when "take" names it
-		bool                      real = false;  // 0.5.3 "undressMode": "real": the player's items are also unequipped (omr/Real.h)
+		bool                      real = false;      // 0.5.3 "undressMode": the player's items are also unequipped (omr/Real.h)
+		bool                      realNpcs = false;  // 0.5.4 ... and those of an NPC that wears this armour
 	};
 
 	// 0.4.2 "bonePose": turns bone chains of the worn piece, e.g. SMP tail bones, while the component is shown.
