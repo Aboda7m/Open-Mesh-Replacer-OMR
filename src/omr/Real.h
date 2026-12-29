@@ -33,7 +33,8 @@ namespace OMR::Real
 
 	// ── from the player's tick ──────────────────────────────────────────────────────────────────────────────────
 	// Unequips a worn item and writes it into the ledger. False: not possible (a_why says it); nothing was done.
-	bool TakeOff(RE::Actor* a_player, RE::TESObjectARMO* a_armor, RE::FormID a_basket, const std::string& a_part, std::vector<std::string> a_keys, std::string& a_why);
+	// a_kept (0.5.5): components of its definition that stay visible; omr/Underlayer wears them while the item is off.
+	bool TakeOff(RE::Actor* a_player, RE::TESObjectARMO* a_armor, RE::FormID a_basket, const std::string& a_part, std::vector<std::string> a_keys, std::vector<std::string> a_kept, std::string& a_why);
 	// Equips it again and takes it out of the ledger. False: it is no longer there, or no longer carried.
 	bool PutOn(RE::Actor* a_player, int a_serial);
 	// Every tick: checks what is worn and carried, answers Back(). The keys whose pieces are no longer a matter of the
@@ -59,6 +60,15 @@ namespace OMR::Real
 	[[nodiscard]] std::vector<Baskets::LedgerEntry> Ledger();
 	void SetLedger(std::vector<Baskets::LedgerEntry> a_entries);  // a load; settled with what is worn in the next Update
 	void Clear();
+
+	// 0.5.5, the player and NPCs: items that are off and of which pieces stay visible (omr/Underlayer asks).
+	struct KeptItem
+	{
+		RE::FormID               item = 0;
+		std::vector<std::string> ids;  // components of its definition
+		bool                     operator==(const KeptItem&) const = default;
+	};
+	[[nodiscard]] std::vector<KeptItem> Kept(RE::FormID a_actor);
 
 	// ── 0.5.4: NPCs ─────────────────────────────────────────────────────────────────────────────────────────────
 	// The same, for whoever omr/Actors undresses for real: a basket, or a script's OMR.Undress(..., "real"). What an NPC wore
@@ -90,7 +100,7 @@ namespace OMR::Real
 		RE::FormID               item  = 0;
 		std::vector<std::string> keys;  // omr/Drop's
 	};
-	bool NpcTakeOff(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::string& a_claimant, const std::string& a_part, std::vector<std::string> a_keys, std::string& a_why);
+	bool NpcTakeOff(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::string& a_claimant, const std::string& a_part, std::vector<std::string> a_keys, std::vector<std::string> a_kept, std::string& a_why);
 	void NpcBack(RE::FormID a_actor, const char* a_why);  // give everything back
 	void NpcForget(RE::FormID a_actor, std::vector<std::string>* a_keys = nullptr);  // it died: its things are in its inventory
 	// a_held: a dress step has not come to this item (its key) yet.

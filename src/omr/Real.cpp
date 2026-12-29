@@ -229,7 +229,7 @@ namespace OMR::Real
 	std::string PileKey(int a_serial) { return std::format("(real)/{}", a_serial); }
 	bool        IsPileKey(const std::string& a_key) { return a_key.starts_with("(real)/"); }
 
-	bool TakeOff(RE::Actor* a_player, RE::TESObjectARMO* a_armor, RE::FormID a_basket, const std::string& a_part, std::vector<std::string> a_keys, std::string& a_why)
+	bool TakeOff(RE::Actor* a_player, RE::TESObjectARMO* a_armor, RE::FormID a_basket, const std::string& a_part, std::vector<std::string> a_keys, std::vector<std::string> a_kept, std::string& a_why)
 	{
 		RE::ExtraDataList* list = nullptr;
 		Entry              entry;
@@ -241,6 +241,7 @@ namespace OMR::Real
 		entry.item.part     = a_part;
 		entry.item.keys     = std::move(a_keys);
 		entry.data.claimant = std::format("basket:{:08X}", a_basket);
+		entry.data.kept     = std::move(a_kept);
 		{
 			// written before it is asked for: a save in between only finds it worn again and forgets it
 			const std::scoped_lock lock(s_lock);
@@ -501,7 +502,7 @@ namespace OMR::Real
 	}
 
 	// ── 0.5.4: NPCs ─────────────────────────────────────────────────────────────────────────────────────────────
-	bool NpcTakeOff(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::string& a_claimant, const std::string& a_part, std::vector<std::string> a_keys, std::string& a_why)
+	bool NpcTakeOff(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::string& a_claimant, const std::string& a_part, std::vector<std::string> a_keys, std::vector<std::string> a_kept, std::string& a_why)
 	{
 		RE::ExtraDataList* list = nullptr;
 		Entry              entry;
@@ -513,6 +514,7 @@ namespace OMR::Real
 		entry.item.part     = a_part;
 		entry.item.keys     = std::move(a_keys);
 		entry.data.claimant = a_claimant;
+		entry.data.kept     = std::move(a_kept);
 		logger::info("[Real] {:08X}: '{}' {:08X} is unequipped ({}, {}, unique id {}, enchantment {:08X}, health {:.2f}). It stays in the inventory.", a_actor->GetFormID(),
 			NameOf(entry.item.item), entry.item.item, a_claimant, a_part, entry.data.unique, entry.data.enchant, entry.data.health);
 		s_npcs[a_actor->GetFormID()].push_back(std::move(entry));  // first: a save in between only finds it worn again
@@ -691,6 +693,25 @@ namespace OMR::Real
 			const auto it = s_npcs.find(a_actor);
 			return it != s_npcs.end() && std::ranges::any_of(it->second, a_test);
 		}
+	}
+
+	std::vector<KeptItem> Kept(RE::FormID a_actor)
+	{
+		std::vector<KeptItem> out;
+		const auto            add = [&](const std::vector<Entry>& a_entries) {
+			for (const auto& entry : a_entries) {
+				if (!entry.data.kept.empty()) {
+					out.push_back({ entry.item.item, entry.data.kept });
+				}
+			}
+		};
+		if (a_actor == kPlayer) {
+			const std::scoped_lock lock(s_lock);
+			add(s_entries);
+		} else if (const auto it = s_npcs.find(a_actor); it != s_npcs.end()) {
+			add(it->second);
+		}
+		return out;
 	}
 
 	bool NpcHas(RE::FormID a_actor) { return AnyOf(a_actor, [](const Entry&) { return true; }); }

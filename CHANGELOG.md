@@ -3,6 +3,14 @@
 Releases are on [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/203962). Parts that are not in this repository are mentioned too: the add-on for SKSE
 Menu Framework, the installer, the undress animations and omrconvert.
 
+## 0.5.5
+
+- New: undress for real and keep the pieces you like. Pieces marked "Stays on" (a lace layer, for example) no longer hold the whole armour: the item is really unequipped, and those pieces stay visible until you or the NPC get dressed again. For you and for NPCs, in any basket set to "Really".
+- Good to know: kept pieces move with the body, but have no physics of their own, no recolouring, and do not show in first person. With RaceMenu body sliders they may not fit exactly.
+- New setting: "Really: pieces you keep on stay visible without their item" ([BasketSpike] bRealKeepPieces). Off: such an item stays equipped, as before.
+- Add-on for SKSE Menu Framework 1.0.4: the same new setting. Version 1.0.3 still works, without it.
+- Going back to 0.5.4 or older: get dressed first. The older version does not know which items you really took off; they are safe in the inventory.
+
 ## 0.5.4
 
 - New: NPCs can really undress (experimental). Until now a basket only hid what an NPC took off. Set to "Really", it also unequips the items, so other mods see an undressed NPC. This helps with bathing mods, for example. It is off until you choose it for a basket.

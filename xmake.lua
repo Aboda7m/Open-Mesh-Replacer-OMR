@@ -8,7 +8,7 @@ end
 includes('lib/commonlibsse-ng')
 
 set_project('OpenMeshReplacer')
-set_version('0.5.4')  -- also in src/plugin.h
+set_version('0.5.5')  -- also in src/plugin.h
 set_license('GPL-3.0')
 
 set_languages('c++23')

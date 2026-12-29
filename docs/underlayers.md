@@ -3,7 +3,10 @@
 An underlayer is a mesh worn under armour that is not an item: it takes no equipment slot. OMR loads the NIF, attaches it to the
 skeleton and, on request, writes where it overlaps the worn armour. Its shape is **not fitted** to the armour, and nothing in the
 game's own geometry is written to. Meshes that belong to one armour, for everyone who wears it, go into that armour's
-definition: see [npcs.md](npcs.md#meshes-from-other-armours-as-part-of-the-definition). Last checked against version 0.5.4.
+definition: see [npcs.md](npcs.md#meshes-from-other-armours-as-part-of-the-definition). Last checked against version 0.5.5.
+
+Since 0.5.5 OMR also uses underlayers by itself, for pieces that stay on while their item is really unequipped: see the
+[user guide](user-guide.md#real-undressing-053). Those are not listed in the menu.
 
 ## From the menu
 

@@ -1,7 +1,7 @@
 # NPCs: definitions, rule files, managing by hand
 
 How OMR acts on everyone but the player. The basics are in the [user guide](user-guide.md#underlayers-and-npcs-044--045).
-Last checked against version 0.5.4.
+Last checked against version 0.5.5.
 
 What the player has and NPCs do not: fades (the material of an armour may be shared by everyone who wears it, so an NPC's
 piece switches while the portal is open), texture sets, physics files and bone poses of a component, the entries of
@@ -170,6 +170,9 @@ the warning: [user guide](user-guide.md#real-undressing-053). How it works:
   `[BasketSpike] bRealUndressNpcs = 0` makes all of it visual.
 - When the undress clips have ended, every item of which nothing is left to see is unequipped (`Actors.cpp`, `UnequipHidden`). One with a
   piece still on, or a quest item, stays equipped, and a message says why.
+- Pieces named by a `keep` are the exception (0.5.5, for the player too): they do not hold their item. Their component ids go into the
+  ledger, and `Underlayer::SyncKept` shows their shapes from the item's own NIF, with the body's weights, while the item's 3D is
+  not on the actor. `[BasketSpike] bRealKeepPieces = 0` turns that off.
 - Items stay in the inventory. Each is written into a ledger (form, slots, unique id, enchantment, tempering), which is saved
   (`LEDG`). Outfits are neither read nor changed.
 - However the session ends, the items are given back: with the dress clips, else at once, and to an NPC that is not loaded when it is

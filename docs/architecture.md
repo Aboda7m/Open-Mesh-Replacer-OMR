@@ -1,6 +1,6 @@
 # Architecture
 
-Last checked against version 0.5.4.
+Last checked against version 0.5.5.
 
 ## In short
 
@@ -70,7 +70,7 @@ Other hooks: `TESObjectDOOR::Activate` (only with `bDoorWarning = 1`), and two `
 | `omr/BasketSpike.*`, `Baskets.h` | anchoring and activating baskets, the co-save; basket configs, groups and who may use one |
 | `omr/Real.*` | real undressing of the player and of NPCs: unequips, with a record of what to put back on |
 | `omr/Keeper.*`, `Keep.h` | the keep list |
-| `omr/Underlayer.*`, `Reskin.h`, `Overlap.h`, `ProbeFormat.h` | underlayers, the body's weights, the overlap report, vertex layout helpers |
+| `omr/Underlayer.*`, `Reskin.h`, `Overlap.h`, `ProbeFormat.h` | underlayers, pieces kept on without their item, the body's weights, the overlap report, vertex layout helpers |
 | `omr/Menu.*`, `PrismaKeys.*` | the PrismaUI view, input, and the API for other plugins |
 | `omr/Hotkeys.*` | keyboard keys to actions |
 | `omr/TypingGuard.h` | keeps keys typed into a text field of the menu from other mods |

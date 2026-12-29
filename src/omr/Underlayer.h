@@ -58,6 +58,12 @@ namespace OMR::Underlayer
 	void ForgetOthers(const char* a_reason);
 	void DefinitionsChanged();
 
+	// 0.5.5: pieces that stay visible while their item is really unequipped (omr/Real.h, Kept). The shapes of these components
+	// are taken from the item's own NIF and worn as an underlayer with the body's weights, from the moment the item's 3D is
+	// gone until it is there again. Nobody has to ask for that: each wearer's turn looks at what Real keeps.
+	// CanKeep: is there something to wear? False: a_why says it (then the item had better stay equipped).
+	[[nodiscard]] bool CanKeep(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::vector<std::string>& a_components, std::string& a_why);
+
 	// 0.5.1: a copy of what the engine holds of a skinned shape (vertices, bones as they are now). Reads only; a_out.unread
 	// says why when it could not be read. (omr/Drop measures the pieces in a basket with it.)
 	void ReadShape(RE::BSGeometry* a_geometry, Overlap::RawShape& a_out);

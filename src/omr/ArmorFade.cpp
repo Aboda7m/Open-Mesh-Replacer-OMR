@@ -203,6 +203,7 @@ namespace OMR::ArmorFade
 		// (from then on the ledger alone knows them: this session may end, they stay off)
 		std::set<RE::FormID>    s_realWanted;
 		std::set<std::string>   s_realGone;
+		std::set<std::string>   s_realKeep;       // 0.5.5: components a "keep" names: they may stay visible without their item
 		std::set<int>           s_pileFailed;     // ledger entries whose pile could not be made again (no ground model)
 		float                   s_pileIn = 0.0f;
 		// what scripts were told last about the player's basket (Actors::PlayerUndress)
@@ -934,6 +935,7 @@ namespace OMR::ArmorFade
 			s_basketCapture.clear();
 			s_realWanted.clear();
 			s_realGone.clear();
+			s_realKeep.clear();
 			s_basket     = {};
 			s_basketHeld = 0;
 		}
@@ -1832,6 +1834,7 @@ namespace OMR::ArmorFade
 			g["realUndress"]         = s.realUndress;  // 0.5.3
 			g["realUndressNpcs"]     = s.realUndressNpcs;  // 0.5.4
 			g["realBlockWear"]       = s.realBlockWear;
+			g["realKeepPieces"]      = s.realKeepPieces;  // 0.5.5
 				state["settings"]        = std::move(g);
 			}
 			state["hotkeys"]     = Settings::Get().layerHotkeys;
@@ -2164,7 +2167,7 @@ namespace OMR::ArmorFade
 						{ "fBasketScale", 's', 0.5f, 3.0f, false }, { "bManageHeadgear", 'b', 0, 1, false },
 						{ "fEffectScale", 's', 0.1f, 3.0f, false }, { "bActorAnimations", 'b', 0, 1, false },
 						{ "bUndressUndefined", 'b', 0, 1, false }, { "bKeepFiles", 'b', 0, 1, true }, { "bKeepKeywords", 'b', 0, 1, true },
-						{ "bRealUndress", 'b', 0, 1, false }, { "bRealUndressNpcs", 'b', 0, 1, false }, { "bRealBlockWear", 'b', 0, 1, false } };
+						{ "bRealUndress", 'b', 0, 1, false }, { "bRealUndressNpcs", 'b', 0, 1, false }, { "bRealKeepPieces", 'b', 0, 1, false }, { "bRealBlockWear", 'b', 0, 1, false } };
 					const auto  key   = c.value("key", std::string());
 					const Known* known = nullptr;
 					for (const auto& k : kKnown) {
@@ -2446,12 +2449,14 @@ namespace OMR::ArmorFade
 		template <class Groups>
 		void UpdateReal(RE::Actor* a_player, float a_delta, const Groups& a_groups)
 		{
+			const auto& settings = Settings::Get();
 			if (!s_realWanted.empty() && s_basketCapture.empty() && s_undressEvents.empty() && s_undressClock >= s_undressEnd) {
 				for (auto it = s_realWanted.begin(); it != s_realWanted.end();) {
 					const auto               id = *it;
 					std::vector<std::string> keys;
 					std::string              on, part;
 					bool                     fading = false;
+					std::vector<std::string> kept;  // 0.5.5: seen, but a "keep" names it
 					for (const auto& [key, group] : a_groups) {
 						if (std::ranges::find(group.armors, id) == group.armors.end()) {
 							continue;
@@ -2459,6 +2464,10 @@ namespace OMR::ArmorFade
 						if (!s_keptOff.contains(key)) {
 							const auto st = s_groups.find(key);
 							if (st == s_groups.end() || st->second.targetVisible || st->second.fade > 0.0f) {
+								if (settings.realKeepPieces && group.component && s_realKeep.contains(key)) {
+									kept.push_back(group.component->id);
+									continue;
+								}
 								on = key;  // shown: the item is needed
 								break;
 							}
@@ -2477,8 +2486,11 @@ namespace OMR::ArmorFade
 						continue;  // a moment more
 					}
 					auto*       armor = RE::TESForm::LookupByID<RE::TESObjectARMO>(id);
+					if (std::string no; on.empty() && !kept.empty() && !keys.empty() && !Underlayer::CanKeep(a_player, armor, kept, no)) {
+						on = std::format("{} ({})", kept.front(), no);
+					}
 					std::string why   = !on.empty() ? on + " of it is still on" : keys.empty() ? std::string("it is not worn any more") : std::string();
-					if (why.empty() && Real::TakeOff(a_player, armor, s_basket.id, part.empty() ? std::string(Claims::PartOf(Compat::SlotMask(armor))) : part, keys, why)) {
+					if (why.empty() && Real::TakeOff(a_player, armor, s_basket.id, part.empty() ? std::string(Claims::PartOf(Compat::SlotMask(armor))) : part, keys, kept, why)) {
 						s_realGone.insert(keys.begin(), keys.end());
 					} else {
 						logger::info("[Real] '{}' {:08X} stays equipped, what came off is only visual: {}.", armor && armor->GetName() ? armor->GetName() : "?", id, why);
@@ -2891,6 +2903,10 @@ namespace OMR::ArmorFade
 						if (part == "none") {
 							continue;
 						}
+						if ((config && config->what.keep.Names(group.component->layer, group.component->id, part, group.slots)) ||
+							!Keeper::Unit(group.component->layer, group.component->id, part, true).empty()) {
+							s_realKeep.insert(key);
+						}
 						if (config && !config->what.Takes(group.component->layer, group.component->id, part, group.slots)) {
 							continue;  // the config keeps it on
 						}
@@ -2914,6 +2930,9 @@ namespace OMR::ArmorFade
 								                                   std::string("no profile applies here: everything"));
 						}
 						if (const auto* profile = pf->second) {
+							if (profile->keep.set && BasketPickHas(profile->keep, *group.component, part)) {
+								s_realKeep.insert(key);
+							}
 							if ((profile->take.set && !BasketPickHas(profile->take, *group.component, part)) ||
 								(profile->keep.set && BasketPickHas(profile->keep, *group.component, part))) {
 								continue;  // this profile keeps it on

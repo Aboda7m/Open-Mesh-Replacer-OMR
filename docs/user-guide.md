@@ -1,6 +1,6 @@
 # Open Mesh Replacer: user and author guide
 
-For players, and for armor authors who write definitions. Last checked against version 0.5.4.
+For players, and for armor authors who write definitions. Last checked against version 0.5.5.
 
 - [What it does](#what-it-does)
 - [Requirements](#requirements)
@@ -1088,8 +1088,12 @@ For you:
 - **Wearing one from the inventory** is stopped with a message that names the basket. `[BasketSpike] bRealBlockWear = 0`: wearing
   it takes it out of the basket instead. A second copy of the same item can always be worn. If something keeps putting an item
   back on, OMR gives in after the third time.
-- **Whole items only.** An item with a part still on (a lace layer that stays) remains equipped, and OMR says so. Quest items are
-  never unequipped.
+- **Pieces you keep on (0.5.5).** Skyrim can only unequip whole items. Pieces named by "Stays on" (`keep`) or by the keep list no longer
+  hold their item: it is unequipped, and OMR shows those pieces without it until you are dressed again. They move with the body, but
+  have no physics of their own, no texture set, and are not seen in first person; with RaceMenu body sliders they may not fit exactly.
+  An item with any *other* part still on stays equipped, and OMR says so. `[BasketSpike] bRealKeepPieces = 0`: a kept piece holds its
+  item, as in 0.5.4.
+- Quest items are never unequipped.
 - **The basket is lost, or far away:** menu, **Baskets**, **Get everything back**. What has no free place is only freed for wearing.
 - After a load or a cell change the pile in the basket is made of the items' ground models; an item without one lies there unseen.
 - Off altogether: `[BasketSpike] bRealUndress = 0`.
@@ -1105,7 +1109,7 @@ For NPCs:
 - **They get dressed again** when they use their basket again, when you leave the place, in a fight (unless the file says otherwise),
   when the basket is released, and after loading a save. Who is not near is dressed when you meet again.
 - **An NPC that dresses itself** is undressed again, three times in a row at most. Then it keeps the item on, and a message says so.
-- **Whole items only**, as for you. Quest items are never unequipped; children are never touched.
+- **Pieces you keep on** stay visible, as for you. Quest items are never unequipped; children are never touched.
 - **Someone stays undressed:** menu, **Baskets**, **Dress all NPCs**.
 - A rule's `"mode": "real"` (`Actors/*.json`) still only hides.
 - Off altogether: `[BasketSpike] bRealUndressNpcs = 0`.
@@ -1189,6 +1193,7 @@ lines and values are never changed.
 | `[BasketSpike] fBasketScale` | 1.5 | test only: scale of an anchored basket (0.5 to 3.0) |
 | `[BasketSpike] bRealUndress` | 1 | 0.5.3. Baskets set to it also unequip your items ([Real undressing](#real-undressing-053)). 0 = for you always visual |
 | `[BasketSpike] bRealUndressNpcs` | 1 | 0.5.4. The same for NPCs, where a basket or a script asks for it. Read the warning there. 0 = for NPCs always visual |
+| `[BasketSpike] bRealKeepPieces` | 1 | 0.5.5. Pieces you keep on stay visible while their item is unequipped. Needs underlayers (`bUnderlayers = 1`). 0 = the item stays equipped |
 | `[BasketSpike] bRealBlockWear` | 1 | 0.5.3. What really lies in a basket cannot be worn from the inventory. 0 = wearing it takes it out |
 | `[Keep] bKeepFiles` | 1 | 0.5.2. The files in `Keep/` name what undressing never takes off. 0 = none is read |
 | `[Keep] bKeepKeywords` | 1 | 0.5.2. Their `keywords` lists are asked. 0 = keywords are ignored, the other lists still count |

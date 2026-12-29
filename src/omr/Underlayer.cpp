@@ -8,6 +8,7 @@
 #include "omr/Hotkeys.h"
 #include "omr/Menu.h"
 #include "omr/Overlap.h"
+#include "omr/Real.h"
 #include "omr/Reskin.h"
 #include "omr/Settings.h"
 
@@ -68,6 +69,7 @@ namespace OMR::Underlayer
 		constexpr int         kRetireFrames = 30;          // frames a taken-off underlayer is kept before its data is freed
 		constexpr int         kBodyCheck    = 15;          // frames between two looks at which body is drawn
 		constexpr int         kDecideFrames = 3;           // frames between two looks at which underlayers are worn ("when", "conditions")
+		constexpr int         kKeptGrace    = 60;          // frames a kept piece waits for the 3D of its item, which is equipped again
 		constexpr std::uint32_t kMaxBones   = 80;          // bones one skinned shape may have in this game
 
 		struct Config
@@ -88,6 +90,9 @@ namespace OMR::Underlayer
 			// while that layer of it is drawn). Empty: an entry of Underlayers/*.json, the player's alone.
 			std::string              definition;
 			std::string              layer;
+			// 0.5.5: pieces of a really unequipped item that stay visible, of one actor. Not from a file: SyncKept makes them.
+			RE::FormID               keptBy   = 0;
+			RE::FormID               keptItem = 0;
 		};
 
 		// What Decide found for one s_configs entry (same index).
@@ -178,6 +183,8 @@ namespace OMR::Underlayer
 			int                   decideWait = 0;
 			std::uint64_t         equipment  = 0;
 			int                   settle     = 0;
+			std::vector<Real::KeptItem>    kept;       // 0.5.5: items that are off and leave pieces on (SyncKept)
+			std::map<RE::FormID, int>      keptGrace;  // item -> frames it has been on its way back
 			std::string           who;             // "" for the player, else "<name> <id>: " for the logs
 		};
 		constexpr RE::FormID                  kPlayerId = 0x14;
@@ -406,6 +413,19 @@ namespace OMR::Underlayer
 			return true;
 		}
 
+		// the item's 3D is on the actor
+		bool ItemThere(RE::Actor* a_actor, RE::FormID a_item)
+		{
+			const auto& biped = a_actor->GetBiped(false);
+			for (std::uint32_t slot = 0; biped && slot < RE::BIPED_OBJECTS::kTotal && slot < 32; ++slot) {
+				const auto& object = biped->objects[slot];
+				if (object.partClone && object.item && object.item->GetFormID() == a_item) {
+					return true;
+				}
+			}
+			return false;
+		}
+
 		// Which underlayers the actor at work (S) wears now. Main thread; the menu reads the player's result.
 		void Decide(RE::Actor* a_actor)
 		{
@@ -427,7 +447,11 @@ namespace OMR::Underlayer
 				auto&       out    = S->decisions[i];
 				out.truth          = config.conditions && config.conditions->valid && menu ? config.conditions->Truth(a_actor) : nlohmann::json();
 				out.wanted         = false;
-				if (!config.enabled) {
+				if (config.keptItem) {  // 0.5.5: while its item is off
+					out.wanted = config.keptBy == a_actor->GetFormID() && std::ranges::any_of(S->kept, [&](const Real::KeptItem& a_kept) { return a_kept.item == config.keptItem; }) &&
+					             !ItemThere(a_actor, config.keptItem);
+					out.why = out.wanted ? "" : "its item is worn";
+				} else if (!config.enabled) {
 					out.why = "switched off";
 				} else if (config.definition.empty() && !player) {
 					out.why = "an underlayer of Underlayers/*.json is the player's alone";
@@ -447,7 +471,7 @@ namespace OMR::Underlayer
 			// Not twice: an underlayer of the player's own that an armour worn now carries itself (the same mesh file and
 			// one of the same shapes, as when the Workbench copied it into the definition) rests while that armour does.
 			for (std::size_t i = 0; player && i < s_configs.size(); ++i) {
-				if (!S->decisions[i].wanted || !s_configs[i].definition.empty()) {
+				if (!S->decisions[i].wanted || !s_configs[i].definition.empty() || s_configs[i].keptItem) {
 					continue;
 				}
 				for (std::size_t j = 0; j < s_configs.size(); ++j) {
@@ -490,6 +514,7 @@ namespace OMR::Underlayer
 			s_configs.clear();
 			for (auto& [id, state] : s_states) {
 				state.decisions.clear();
+				state.kept.clear();  // (their entries are in the list that is made anew: SyncKept puts them back)
 			}
 			s_configProblems.clear();
 			s_models.clear();
@@ -685,20 +710,25 @@ namespace OMR::Underlayer
 			return model;
 		}
 
+		void TakeOut(Attached& a_attached)
+		{
+			if (a_attached.clone && a_attached.parent && a_attached.clone->parent == a_attached.parent.get()) {
+				a_attached.parent->DetachChild2(a_attached.clone.get());
+			}
+			for (auto& bone : a_attached.carried) {  // after the clone: nothing drawn points at them any more
+				if (bone && bone->parent) {
+					bone->parent->DetachChild2(bone.get());
+				}
+			}
+		}
+
 		void DetachAll(const char* a_reason)
 		{
 			if (S->attached.empty()) {
 				return;
 			}
 			for (auto& attached : S->attached) {
-				if (attached.clone && attached.parent && attached.clone->parent == attached.parent.get()) {
-					attached.parent->DetachChild2(attached.clone.get());
-				}
-				for (auto& bone : attached.carried) {  // after the clone: nothing drawn points at them any more
-					if (bone && bone->parent) {
-						bone->parent->DetachChild2(bone.get());
-					}
-				}
+				TakeOut(attached);
 			}
 			logger::info("[Underlayer] {}{} underlayer(s) taken off: {}.", S->who, S->attached.size(), a_reason);
 			for (auto& attached : S->attached) {  // freed a moment later: a frame being drawn may still read the buffers
@@ -1582,6 +1612,145 @@ namespace OMR::Underlayer
 
 	namespace
 	{
+		// ── 0.5.5: pieces of really unequipped items ────────────────────────────────────────────────────────────
+		// The entries for these components of an item, one for each NIF of it that has shapes of them. Empty: a_why.
+		std::vector<Config> KeptConfigs(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::vector<std::string>& a_ids, std::string& a_why)
+		{
+			std::vector<Config> out;
+			const auto*         definition = a_armor ? Definitions::For(a_armor) : nullptr;
+			auto*               race       = a_actor->GetRace();
+			auto*               npc        = a_actor->GetActorBase();
+			if (!definition || !race || !npc) {
+				a_why = "it has no definition";
+				return out;
+			}
+			const auto sex   = npc->GetSex() == RE::SEX::kFemale ? RE::SEXES::kFemale : RE::SEXES::kMale;
+			const auto other = sex == RE::SEXES::kFemale ? RE::SEXES::kMale : RE::SEXES::kFemale;
+			for (auto* addon : a_armor->armorAddons) {
+				if (!addon || !addon->IsValidRace(race)) {
+					continue;
+				}
+				auto path = Str(addon->bipedModels[sex].GetModel());
+				path      = path.empty() ? Str(addon->bipedModels[other].GetModel()) : path;
+				if (path.empty()) {
+					continue;
+				}
+				// the engine blends <name>_0.nif and <name>_1.nif by the wearer's weight; this takes the nearer one
+				RE::NiPointer<RE::NiNode> model;
+				if (const auto low = Lower(path); npc->weight < 50.0f && low.ends_with("_1.nif")) {
+					const auto thin = path.substr(0, path.size() - 5) + "0.nif";
+					model           = LoadModel(thin);
+					path            = model ? thin : path;
+				}
+				model = model ? model : LoadModel(path);
+				if (!model) {
+					a_why = "its mesh '" + path + "' could not be loaded";
+					continue;
+				}
+				Config config;
+				RE::BSVisit::TraverseScenegraphGeometries(model.get(), [&](RE::BSGeometry* a_geometry) {
+					const auto name  = Str(a_geometry->name.c_str());
+					const int  index = IsSkin(a_geometry) ? -1 : definition->ComponentFor(name, false, addon);
+					if (index >= 0 && std::ranges::find(a_ids, definition->components[static_cast<std::size_t>(index)].id) != a_ids.end()) {
+						config.shapes.push_back(name);
+					}
+					return RE::BSVisit::BSVisitControl::kContinue;
+				});
+				if (!config.shapes.empty()) {
+					config.id       = "kept: " + Str(a_armor->GetName());
+					config.file     = definition->file;
+					config.nif      = path;
+					config.keptBy   = a_actor->GetFormID();
+					config.keptItem = a_armor->GetFormID();
+					out.push_back(std::move(config));
+				}
+			}
+			if (out.empty() && a_why.empty()) {
+				a_why = "the pieces that stay on are not in its mesh";
+			}
+			return out;
+		}
+
+		// Follows omr/Real: an entry in s_configs for each kept piece of the actor at work. An entry that is no longer needed
+		// is left (the others are known by their place in the list) and used again once nothing is attached for it.
+		void SyncKept(RE::Actor* a_actor)
+		{
+			const auto actor = a_actor->GetFormID();
+			auto       now   = Real::Kept(actor);
+			if (now.empty() && S->kept.empty()) {
+				return;
+			}
+			for (const auto& old : S->kept) {
+				if (std::ranges::any_of(now, [&](const Real::KeptItem& a_kept) { return a_kept.item == old.item; })) {
+					S->keptGrace.erase(old.item);
+				} else if (!ItemThere(a_actor, old.item) && ++S->keptGrace[old.item] <= kKeptGrace) {
+					now.push_back(old);  // equipped again, but its 3D is not there yet: no moment without
+				} else {
+					S->keptGrace.erase(old.item);
+				}
+			}
+			const auto sorted = [](std::vector<Real::KeptItem> a_list) {
+				std::ranges::sort(a_list, {}, &Real::KeptItem::item);
+				return a_list;
+			};
+			now = sorted(std::move(now));
+			if (now == S->kept) {
+				return;
+			}
+			const auto gone = [&](const Config& a_config) {
+				return a_config.keptItem && a_config.keptBy == actor && std::ranges::find(now, a_config.keptItem, &Real::KeptItem::item) == now.end();
+			};
+			for (auto it = S->attached.begin(); it != S->attached.end();) {
+				if (!gone(it->config)) {
+					++it;
+					continue;
+				}
+				TakeOut(*it);
+				logger::info("[Underlayer] {}'{}' taken off: its item is worn again, or gone.", S->who, it->config.id);
+				s_retired.push_back(Retired{ std::move(*it), kRetireFrames });
+				it = S->attached.erase(it);
+			}
+			for (const auto& item : now) {
+				if (std::ranges::find(S->kept, item) != S->kept.end()) {
+					continue;
+				}
+				std::string why;
+				auto        made = KeptConfigs(a_actor, RE::TESForm::LookupByID<RE::TESObjectARMO>(item.item), item.ids, why);
+				if (made.empty()) {
+					logger::warn("[Underlayer] {}the pieces of {:08X} that should stay on cannot be shown: {}.", S->who, item.item, why);
+				}
+				// Entries this actor left behind for the item (its state was dropped: a load, or it was away) must not count
+				// again beside the new ones: nobody's now, free to be used.
+				for (auto& config : s_configs) {
+					if (config.keptItem == item.item && config.keptBy == actor) {
+						config.keptBy = 0;
+					}
+				}
+				for (auto& config : made) {
+					const auto free = std::ranges::find_if(s_configs, [&](const Config& a_config) {
+						if (!a_config.keptItem) {
+							return false;
+						}
+						const auto index = static_cast<std::size_t>(&a_config - s_configs.data());
+						const auto state = s_states.find(a_config.keptBy);
+						const bool used  = state != s_states.end() && std::ranges::find(state->second.kept, a_config.keptItem, &Real::KeptItem::item) != state->second.kept.end();
+						const bool still = a_config.keptBy == actor && std::ranges::find(now, a_config.keptItem, &Real::KeptItem::item) != now.end();
+						return !used && !still && std::ranges::none_of(s_states, [&](const auto& a_state) {
+							return std::ranges::any_of(a_state.second.attached, [&](const Attached& a_attached) { return a_attached.index == index; });
+						});
+					});
+					if (free != s_configs.end()) {
+						*free = std::move(config);
+					} else {
+						s_configs.push_back(std::move(config));
+					}
+				}
+			}
+			S->kept = std::move(now);
+			S->decisions.clear();
+			S->decideWait = kDecideFrames;  // decided in this frame
+		}
+
 		// The underlayers of the actor at work (S) for this frame: which are worn, culled, made, made again for another
 		// body. a_settled: what it wears has just stayed the same for a moment (the automatic report asks).
 		void Wear(RE::Actor* a_actor, RE::NiNode* a_skeleton, bool& a_settled)
@@ -1597,6 +1766,7 @@ namespace OMR::Underlayer
 			// the body's weights are made again for the body that is there now (an armour brings its own body, with its own
 			// weights; hidden, the race skin shows instead), and the automatic report is written. Ones that are not shown
 			// (their "when" / "conditions") are made again when they are wanted next.
+			SyncKept(a_actor);
 			bool decide = S->attachDue;
 			if (++S->bodyWait >= kBodyCheck) {
 				S->bodyWait = 0;
@@ -1619,6 +1789,7 @@ namespace OMR::Underlayer
 			if (const auto worn = Equipment(a_actor) ^ (S->body * 0x9E3779B97F4A7C15ull); worn != S->equipment) {
 				S->equipment = worn;
 				S->settle    = kSettleFrames;
+				decide       = decide || !S->kept.empty();  // 0.5.5: the item went, or is there again: its kept pieces in the same frame
 			} else if (S->settle > 0 && --S->settle == 0) {
 				a_settled = true;
 				if (std::ranges::any_of(S->attached, [&](const Attached& a_attached) { return a_attached.shown && stale(a_attached); })) {
@@ -1779,7 +1950,7 @@ namespace OMR::Underlayer
 			return;
 		}
 		const auto known = s_states.find(a_actor->GetFormID());
-		if (!WearsBound(a_actor) && (known == s_states.end() || known->second.attached.empty())) {
+		if (!WearsBound(a_actor) && (known == s_states.end() || (known->second.attached.empty() && known->second.kept.empty())) && Real::Kept(a_actor->GetFormID()).empty()) {
 			if (known != s_states.end()) {
 				s_states.erase(known);
 				S = &PlayerState();
@@ -1824,6 +1995,15 @@ namespace OMR::Underlayer
 		S = &PlayerState();
 	}
 
+	bool CanKeep(RE::Actor* a_actor, RE::TESObjectARMO* a_armor, const std::vector<std::string>& a_components, std::string& a_why)
+	{
+		if (!s_enabled) {
+			a_why = "underlayers are off (bUnderlayers = 0)";
+			return false;
+		}
+		return a_actor && !KeptConfigs(a_actor, a_armor, a_components, a_why).empty();
+	}
+
 	void ReadShape(RE::BSGeometry* a_geometry, Overlap::RawShape& a_out)
 	{
 		CopyShape(a_geometry, nullptr, a_out);
@@ -1852,6 +2032,9 @@ namespace OMR::Underlayer
 		S               = &PlayerState();  // the page shows what the player wears
 		auto& list      = out["list"] = nlohmann::json::array();
 		for (const auto& config : s_configs) {
+			if (config.keptItem) {
+				continue;  // 0.5.5: a piece of an unequipped item, not an underlayer of anybody's file
+			}
 			auto j        = nlohmann::json::object();
 			j["id"]       = config.id;
 			j["file"]     = config.file;

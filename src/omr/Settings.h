@@ -40,6 +40,7 @@ namespace OMR
 		float basketScale = 1.5f;   // fBasketScale: scale of an anchored basket
 		bool  realUndress   = true;  // bRealUndress (0.5.3): a basket set to "real" also unequips what you take off (omr/Real.h); off: always visual
 		bool  realUndressNpcs = true;  // bRealUndressNpcs (0.5.4): the same for NPCs, where a basket or a script asks for it; off: always visual
+		bool  realKeepPieces = true;   // bRealKeepPieces (0.5.5): an item is unequipped although pieces a "keep" names stay on: those are worn without it; off: it stays equipped
 		bool  realBlockWear = true;  // bRealBlockWear (0.5.3): what lies in such a basket cannot be worn from the inventory; off: wearing it takes it out
 
 		// underlayers, first milestone: attach and inspect (omr/Underlayer.h)

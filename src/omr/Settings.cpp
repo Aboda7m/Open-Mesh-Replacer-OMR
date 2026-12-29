@@ -109,6 +109,9 @@ namespace OMR
 			"; wear. Mods that manage outfits or followers, and the game's own AI, may dress them again or get confused. Try it on a\n"
 			"; save you can go back to. Nothing ever leaves an NPC's inventory. 0 = for NPCs every basket is visual only\n"
 			"bRealUndressNpcs = 1\n"
+			"; (0.5.5) pieces you chose to keep on (\"Stays on\", \"keep\", the keep list) no longer hold their item: it is unequipped, and OMR\n"
+			"; shows those pieces without it, moving with the body. 0 = an item with a kept piece stays equipped\n"
+			"bRealKeepPieces = 1\n"
 			"; 1 = what lies in such a basket cannot be worn from the inventory (a message says where it is); 0 = wearing it takes it\n"
 			"; out of the basket\n"
 			"bRealBlockWear = 1\n"
@@ -461,6 +464,8 @@ namespace OMR
 					realUndress = asBool();
 				} else if (key == "brealundressnpcs") {
 					realUndressNpcs = asBool();
+				} else if (key == "brealkeeppieces") {
+					realKeepPieces = asBool();
 				} else if (key == "brealblockwear") {
 					realBlockWear = asBool();
 				} else if (key == "fbasketscale") {

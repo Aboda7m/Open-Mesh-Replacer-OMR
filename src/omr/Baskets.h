@@ -843,11 +843,12 @@ namespace OMR::Baskets
 		std::uint32_t unique  = 0;     // its unique id
 		std::uint32_t enchant = 0;     // the form id of an enchantment of its own
 		float         health  = 0.0f;  // its tempering
+		std::vector<std::string> kept;  // 0.5.5: components of its definition that stay visible without it (worn as an underlayer)
 		bool          operator==(const LedgerEntry&) const = default;
 	};
 	using Ledger = std::map<std::uint32_t, std::vector<LedgerEntry>>;  // by actor
 
-	constexpr std::uint32_t kLedgerVersion = 2;
+	constexpr std::uint32_t kLedgerVersion = 3;  // v3 (0.5.5): what stays visible. v1 and v2 are still read
 
 	[[nodiscard]] inline std::vector<std::uint8_t> EncodeLedger(const Ledger& a_ledger)
 	{
@@ -863,6 +864,10 @@ namespace OMR::Baskets
 				out.Put(entry.unique);
 				out.Put(entry.enchant);
 				out.Put(std::bit_cast<std::uint32_t>(entry.health));
+				out.Put(static_cast<std::uint32_t>(entry.kept.size()));
+				for (const auto& id : entry.kept) {
+					out.Put(id);
+				}
 			}
 		}
 		return out.Data();
@@ -871,7 +876,7 @@ namespace OMR::Baskets
 	[[nodiscard]] inline bool DecodeLedger(const std::uint8_t* a_data, std::size_t a_size, std::uint32_t a_version, Ledger& a_out)
 	{
 		a_out.clear();
-		if (a_version != 1 && a_version != kLedgerVersion) {
+		if (a_version < 1 || a_version > kLedgerVersion) {
 			return false;
 		}
 		Reader        in(a_data, a_size);
@@ -896,6 +901,17 @@ namespace OMR::Baskets
 						return false;
 					}
 					entry.health = std::bit_cast<float>(health);
+				}
+				if (std::uint32_t kept = 0; a_version >= 3) {
+					if (!in.Get(kept) || kept > 1024) {
+						return false;
+					}
+					entry.kept.resize(kept);
+					for (auto& id : entry.kept) {
+						if (!in.Get(id)) {
+							return false;
+						}
+					}
 				}
 				entries.push_back(std::move(entry));
 			}

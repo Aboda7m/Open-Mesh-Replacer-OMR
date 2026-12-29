@@ -211,6 +211,7 @@ namespace OMR::Actors
 			bool                 realByArmour = false;  // only the items of the armours whose own plan says so (realFiles)
 			std::set<std::string> realFiles;
 			bool                 realCheck    = true;   // look (again) for items to unequip, once the clips have ended
+			std::set<std::string> keepUnits;            // 0.5.5: units a "keep" names: they may stay visible without their item
 			std::set<RE::FormID> realRefused;           // it stays on, only hidden: said once
 			std::set<RE::FormID> released;              // the NPC wears it again in spite of OMR: the session leaves it alone
 		};
@@ -1490,6 +1491,9 @@ namespace OMR::Actors
 				}
 				const auto part = ArmorFade::PartOf(component, unit.geometries, unit.slots);
 				const auto& what = a_session.armour ? a_session.profiles[unit.definition->file] : a_session.what;
+				if (what.keep.Names(component.layer, component.id, part, unit.slots) || (keepUnits && !Keeper::Unit(component.layer, component.id, part, false).empty())) {
+					a_session.keepUnits.insert(key);
+				}
 				if (part == "none" || component.forced >= 0 || !what.Takes(component.layer, component.id, part, unit.slots)) {
 					continue;  // never comes off, the player's Always show / hide for this armour, or not asked for
 				}
@@ -1698,6 +1702,7 @@ namespace OMR::Actors
 				std::string           part, file;
 				std::uint32_t         slots = 0;
 				std::set<std::string> keys;
+				std::set<std::string> kept;           // 0.5.5: components to be seen that a "keep" names
 			};
 			std::map<RE::FormID, Item> items;
 			for (const auto& piece : Gather(a_actor)) {
@@ -1713,6 +1718,10 @@ namespace OMR::Actors
 					int         index = -1;
 					const auto  key   = UnitOf(piece, geometry, definition, index);
 					const auto* unit  = a_tracked.track.Find(key);
+					if ((!unit || !unit->hidden) && index >= 0 && a_session.keepUnits.contains(key) && Settings::Get().realKeepPieces) {
+						item.kept.insert(definition->components[static_cast<std::size_t>(index)].id);
+						continue;
+					}
 					if (!unit || !unit->hidden) {
 						item.on = index >= 0 ? definition->components[static_cast<std::size_t>(index)].id : Str(geometry->name.c_str());
 						item.on = item.on.empty() ? "a piece" : item.on;
@@ -1732,10 +1741,14 @@ namespace OMR::Actors
 					(a_session.realByArmour && !a_session.realFiles.contains(item.file))) {
 					continue;
 				}
-				std::string why = item.on.empty() ? std::string() : std::format("'{}' of it stays on", item.on);
+				std::string              why = item.on.empty() ? std::string() : std::format("'{}' of it stays on", item.on);
+				std::vector<std::string> kept(item.kept.begin(), item.kept.end());
+				if (std::string no; why.empty() && !kept.empty() && !Underlayer::CanKeep(a_actor, item.armor, kept, no)) {
+					why = std::format("'{}' of it stays on ({})", kept.front(), no);
+				}
 				// (no part: nothing of it was seen coming off, so it goes back on without a clip)
 				if (!why.empty() || !Real::NpcTakeOff(a_actor, item.armor, a_session.claimant, item.keys.empty() ? std::string() : item.part.empty() ? std::string(Claims::PartOf(item.slots)) : item.part,
-										{ item.keys.begin(), item.keys.end() }, why)) {
+										{ item.keys.begin(), item.keys.end() }, kept, why)) {
 					a_session.realRefused.insert(id);
 					logger::info("[Real] {} {}: '{}' {} stays equipped, what came off is only hidden: {}.", a_tracked.name, Hex(a_tracked.id), Str(item.armor->GetName()), Hex(id), why);
 					RE::DebugNotification(std::format("OMR: {}: {} stays equipped, {}.", a_tracked.name, Str(item.armor->GetName()), why).c_str());
