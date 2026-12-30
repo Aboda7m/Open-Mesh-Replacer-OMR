@@ -1,11 +1,16 @@
 # build output
 /build/
 /dist/
+/build-1.7/build/
+/build-1.7/out/
+/build-1.7/.xmake/
+/menu-smf/build/
+/menu-smf/.xmake/
 /.xmake/
 /vs*/
 compile_commands.json
 
-# downloaded by build.bat
+# downloaded by build.bat and build_1.7.bat
 /lib/
 
 # editors

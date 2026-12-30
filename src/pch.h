@@ -28,5 +28,8 @@ namespace util
 
 #define RELOCATION_OFFSET(SE, AE) REL::VariantOffset(SE, AE, 0).offset()
 
+#if OMR_SKYRIM_17
+#	include "compat/Skyrim17.h"
+#endif
 
 #include "plugin.h"

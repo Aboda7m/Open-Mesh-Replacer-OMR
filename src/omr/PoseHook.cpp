@@ -112,8 +112,13 @@ namespace OMR::PoseHook
         };
 
         // The copy function and the five calls to it: 1.6.1170, and from 1.7.99 on (the same IDs and offsets hold there).
+#if OMR_SKYRIM_17
+        constexpr const char* kGame = "1.7.99 or later";
+        bool                  ForThisGame(const REL::Version& a_game) { return a_game >= REL::Version(1, 7, 99, 0); }
+#else
         constexpr const char* kGame = "1.6.1170";
         bool                  ForThisGame(const REL::Version& a_game) { return a_game == REL::Version(1, 6, 1170, 0); }
+#endif
         constexpr std::uint64_t kPoseCopyId = 63856;
         struct Site
         {

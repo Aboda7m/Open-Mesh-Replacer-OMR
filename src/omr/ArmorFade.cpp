@@ -1270,7 +1270,8 @@ namespace OMR::ArmorFade
 			}
 		}
 
-		// ── 0.4.0: the door warning ─────────────────────────────────────────────────────
+#if !OMR_SKYRIM_17
+		// ── 0.4.0: the door warning (Skyrim 1.6 build only) ─────────────────────────────────────────────────────
 		// TESObjectDOOR::Activate (vtable slot 0x37) is called by TESObjectREFR::ActivateRef for the door's default
 		// processing. For a load door the player activates with the crosshair, while pieces of this cell's undress session
 		// are still off, it returns false (the door does nothing) and shows a message box. "Leave anyway" activates the door
@@ -1451,6 +1452,7 @@ namespace OMR::ArmorFade
 			}
 			static inline REL::Relocation<decltype(Thunk)> s_original;
 		};
+#endif
 
 		struct EquipSink final : RE::BSTEventSink<RE::TESEquipEvent>
 		{
@@ -3892,6 +3894,7 @@ namespace OMR::ArmorFade
 
 		REL::Relocation<std::uintptr_t> vtable{ RE::VTABLE_PlayerCharacter[0] };
 		PlayerUpdateHook::s_original = vtable.write_vfunc(0xAD, PlayerUpdateHook::Thunk);
+#if !OMR_SKYRIM_17
 		if (Settings::Get().doorWarning) {
 			REL::Relocation<std::uintptr_t> doorVtable{ RE::VTABLE_TESObjectDOOR[0] };
 			DoorActivateHook::s_original = doorVtable.write_vfunc(0x37, DoorActivateHook::Thunk);
@@ -3899,6 +3902,10 @@ namespace OMR::ArmorFade
 		} else {
 			logger::info("[Door] door warning off (bDoorWarning = 0): doors are not hooked");
 		}
+#else
+		logger::info("[Door] door warning: not in the Skyrim 1.7 build (CommonLibSSE-GG has no MessageBoxData::QueueMessage); "
+					 "redress with the test key");
+#endif
 		logger::info("[ArmorFade] installed (PlayerCharacter::Update), mode: {}.",
 			Settings::Get().testHideAll ? "test (hide every worn armor)" : "JSON definitions");
 		if (Settings::Get().whilePaused) {
@@ -4008,9 +4015,11 @@ namespace OMR::ArmorFade
 		s_basketRequest   = {};
 		s_basketRequested = false;
 		s_basketGone      = false;
+#if !OMR_SKYRIM_17
 		s_pendingDoor = {};
 		s_doorBoxOpen = false;
 		s_doorBypass.reset();
+#endif
 		{
 			std::scoped_lock lock(s_equipLock);
 			s_equipQueue.clear();

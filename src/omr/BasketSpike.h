@@ -9,7 +9,7 @@
 // Off by default ([BasketSpike] bBasketSpike = 0). Off = nothing is hooked or registered, baskets behave as vanilla.
 // On:
 //  - activating an UNANCHORED flower basket normally: vanilla (picked up as usual);
-//  - sneaking + activating it: a small box "Anchor basket / Take it (Steal it) / Leave unanchored" (0.5.1: "Take
+//  - sneaking + activating it: a small box "Anchor basket / Take it (Steal it) / Leave unanchored" (Skyrim 1.6; 0.5.1: "Take
 //    it" goes on with the game's own activation). Anchoring keeps that exact
 //    reference (no copy is placed), keyframes its physics, sets its scale to fBasketScale and remembers its position;
 //  - an ANCHORED basket is never picked up. Normal activation ("Undress" / "Get dressed", 0.4.1) is ArmorFade::UseBasket:
@@ -21,6 +21,8 @@
 //  - 0.5.1: any number of baskets can be anchored; the menu's Baskets page (omr/Actors) says what each one takes off;
 //  - every anchor is written to the SKSE co-save (one record BSKT each) and checked on load, so the same dropped
 //    reference stays anchored over saves, cell changes and restarts.
+// Skyrim 1.7 build: CommonLibSSE-GG has no MessageBoxData::QueueMessage, so there is no box: sneak + activate anchors an
+// unanchored basket and releases an anchored one at once (with a notification).
 namespace OMR::BasketSpike
 {
 	// SKSEPlugin_Load (after the settings): registers the co-save callbacks, only with bBasketSpike = 1.

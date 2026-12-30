@@ -46,6 +46,16 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 
 	logger::info("{} v{}", Plugin::NAME, Plugin::VERSION.string());
 
+#if OMR_SKYRIM_17
+	// The Skyrim 1.7 DLL on an older game: its library layouts are wrong there. Nothing is installed yet; stop here.
+	if (const auto runtime = REL::Module::get().version(); runtime < REL::Version(1, 7, 99, 0)) {
+		logger::critical("This is the Skyrim 1.7 build of OpenMeshReplacer, but the game is {}. Reinstall the mod and choose "
+						 "the Skyrim 1.5.97 / 1.6 version.",
+			runtime.string("."));
+		return false;
+	}
+	logger::info("OpenMeshReplacer for Skyrim 1.7 (not tested by the author; please report problems with this log).");
+#endif
 
 	OMR::Settings::Get().Load();
 	OMR::BasketSpike::RegisterSerialization();  // co-save callbacks, with bBasketSpike = 1 or bActors = 1

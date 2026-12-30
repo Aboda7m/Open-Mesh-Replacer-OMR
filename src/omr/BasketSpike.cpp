@@ -104,7 +104,9 @@ namespace OMR::BasketSpike
 				return nullptr;
 			}
 			// CommonLibSSE-NG has no GetActiveTarget(); same member access as the door warning's CrosshairTarget()
-#if defined(EXCLUSIVE_SKYRIM_FLAT)
+#if OMR_SKYRIM_17
+			return pick->GetActiveTarget().get().get();
+#elif defined(EXCLUSIVE_SKYRIM_FLAT)
 			return pick->target.get().get();
 #else
 			return pick->target[0].get().get();
@@ -386,6 +388,7 @@ namespace OMR::BasketSpike
 			}
 		}
 
+#if !OMR_SKYRIM_17
 		class BasketChoice final : public RE::IMessageBoxCallback
 		{
 		public:
@@ -422,8 +425,9 @@ namespace OMR::BasketSpike
 			box->QueueMessage();
 			return true;
 		}
+#endif
 
-		// Sneak + activate: the box
+		// Sneak + activate: the box (1.6), or at once (1.7, no box there)
 		void Ask(RE::TESObjectREFR* a_ref, const PendingBox& a_asked)
 		{
 			const bool a_release = a_asked.release;
@@ -432,6 +436,7 @@ namespace OMR::BasketSpike
 				RE::DebugNotification("OMR: your clothes are in the basket. Activate it to get dressed first.");
 				return;
 			}
+#if !OMR_SKYRIM_17
 			if (s_boxOpen) {
 				auto* ui = RE::UI::GetSingleton();
 				if (ui && ui->IsMenuOpen(RE::MessageBoxMenu::MENU_NAME)) {
@@ -446,6 +451,16 @@ namespace OMR::BasketSpike
 			}
 			s_pending = {};
 			logger::warn("[BasketSpike] the message box could not be created; nothing done");
+#else
+			logger::info("[BasketSpike] Skyrim 1.7 build: no message box (CommonLibSSE-GG has no MessageBoxData::QueueMessage); {} at once",
+				a_release ? "releasing" : "anchoring");
+			if (a_release) {
+				DoRelease(a_ref->GetFormID(), a_ref, "released by the player (1.7: no box)");
+				RE::DebugNotification("OMR: basket released. Sneak and activate again to anchor it.");
+			} else {
+				DoAnchor(a_ref);
+			}
+#endif
 		}
 
 		// The game calls Activate on worker threads (seen in a log). The decision
@@ -520,6 +535,11 @@ namespace OMR::BasketSpike
 			if (!isPlayer || !sneaking) {
 				return false;  // vanilla: picked up
 			}
+#if OMR_SKYRIM_17
+			if (a_target->IsCrimeToActivate()) {
+				return false;  // no box there to choose in: sneaking at somebody else's basket steals it, as without OMR
+			}
+#endif
 			AskLater({ a_target->GetHandle(), false, a_arg3, a_object, a_count });
 			return true;
 		}
@@ -554,6 +574,11 @@ namespace OMR::BasketSpike
 			                                             ArmorFade::BasketHolds(basket->GetFormID()) ? "Get dressed" :
 			                                                                                           "Undress") :
 			                                            (sneaking ? "Anchor" : nullptr);
+#if OMR_SKYRIM_17
+			if (verb && sneaking && !IsAnchored(basket) && basket->IsCrimeToActivate()) {
+				verb = nullptr;  // it is stolen, not anchored (OnActivate)
+			}
+#endif
 			if (!verb) {
 				return;  // unanchored, standing: the vanilla text ("Take" / "Steal")
 			}

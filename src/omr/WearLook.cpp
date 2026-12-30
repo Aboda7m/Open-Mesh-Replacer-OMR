@@ -582,7 +582,11 @@ namespace OMR::WearLook
 		}
 		void SetAlphaSlot(RE::BSGeometry* a_geometry, const RE::NiPointer<RE::NiAlphaProperty>& a_alpha)
 		{
+#if OMR_SKYRIM_17
+			a_geometry->GetGeometryRuntimeData().alphaProperty = a_alpha;
+#else
 			a_geometry->GetGeometryRuntimeData().properties[RE::BSGeometry::States::kProperty] = RE::NiPointer<RE::NiProperty>(a_alpha.get());
+#endif
 		}
 		// An alpha property of ours: alpha test, no blending. The engine counts and frees it like its own (same heap, its own destructor).
 		RE::NiPointer<RE::NiAlphaProperty> NewAlpha(std::uint8_t a_threshold)

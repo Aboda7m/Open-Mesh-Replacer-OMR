@@ -1,7 +1,7 @@
 # Changelog
 
-Releases are on [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/203962). Parts that are not in this repository are mentioned too: the add-on for SKSE
-Menu Framework, the installer, the undress animations and omrconvert.
+Releases are on [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/203962). Parts that are not in this repository are mentioned too:
+the installer, the undress animations and omrconvert.
 
 ## 0.5.7
 

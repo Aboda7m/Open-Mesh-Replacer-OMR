@@ -83,6 +83,7 @@ skeleton (`omr/PoseHook.cpp`). Their addresses are known for 1.6.1170; on anothe
 | `omr/Hotkeys.*` | keyboard keys to actions |
 | `omr/TypingGuard.h` | keeps keys typed into a text field of the menu from other mods |
 | `omr/Settings.*`, `Compat.h` | the INI; access that depends on the CommonLibSSE version |
+| `compat/Skyrim17.h` | the 1.7 build only: names that differ in its library |
 
 The menu page is `view/OpenMeshReplacer/index.html` (`classic.html` is the older one): one ES5 file without a framework. It gets the
 state as JSON and sends commands as JSON; `ArmorFade::ApplyMenuCommands` and `Actors` handle them.
