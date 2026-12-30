@@ -1,6 +1,6 @@
 # Architecture
 
-Last checked against version 0.5.5.
+Last checked against version 0.5.7.
 
 ## In short
 
@@ -34,7 +34,8 @@ In the hook, in this order:
 task, so armor put on in the inventory looks right at once (`bWhilePaused`).
 
 Other hooks: `TESObjectDOOR::Activate` (only with `bDoorWarning = 1`), and two `TESObjectMISC` functions for the baskets (only with
-`bBasketSpike = 1`).
+`bBasketSpike = 1`). With `bBasketCarry = 1` and baskets or NPC support switched on, or with `bUndressAnimations = 1` and `iUndressMotion` not 1, also the five calls that copy an animation's final pose into the
+skeleton (`omr/PoseHook.cpp`). Their addresses are known for 1.6.1170; on another 1.6 version nothing is hooked there and pieces fly into the basket.
 
 ## Rules the code follows
 
@@ -67,10 +68,17 @@ Other hooks: `TESObjectDOOR::Activate` (only with `bDoorWarning = 1`), and two `
 | `omr/BonePose.*` | bone chains, for example SMP tails |
 | `omr/Effects.*` | the art and animation event of a transition |
 | `omr/Drop.*`, `BasketFit.h` | the visible pieces in the hand, on the floor and in a basket |
+| `omr/Carry.*`, `motion/Carry.h` | laying a piece into a basket by hand, the way there, and the undress and dress motions played live; the motion itself has no game types |
+| `motion/Clips.h` | the key tables of those ten motions (generated) |
+| `omr/PoseHook.*`, `motion/Rig.*`, `motion/Math.h` | the pose of a running animation changed on its way to the skeleton, and the solver for arms, trunk and legs. Copied from [Procedural Furniture Animations](https://github.com/Aboda7m/Procedural-Furniture-Animations-PFA) (same author, GPL-3.0-or-later) |
 | `omr/BasketSpike.*`, `Baskets.h` | anchoring and activating baskets, the co-save; basket configs, groups and who may use one |
 | `omr/Real.*` | real undressing of the player and of NPCs: unequips, with a record of what to put back on |
 | `omr/Keeper.*`, `Keep.h` | the keep list |
 | `omr/Underlayer.*`, `Reskin.h`, `Overlap.h`, `ProbeFormat.h` | underlayers, pieces kept on without their item, the body's weights, the overlap report, vertex layout helpers |
+| `omr/WearDrive.*`, `wear/Drive.h` | how worn each of the player's items is, and who says so: other mods, the durability mod, the test panel |
+| `omr/WearLook.*`, `wear/Filter.h` | worn armour drawn: a pixel shader run once per texture into render targets of OMR's own, on a private copy of the material |
+| `wear/Open.h`, `omr/WearMesh.*`, `wear/Cache.h` | where tears may be openings (a background thread), tears in the mesh of shapes whose texture repeats, and what is kept on disk of both |
+| `omr/WearRules.*`, `omr/WearRecipes.*`, `wear/Recipe.h` | what authors say in `Wear/*.json`; workbench recipes for modded armour that has none |
 | `omr/Menu.*`, `PrismaKeys.*` | the PrismaUI view, input, and the API for other plugins |
 | `omr/Hotkeys.*` | keyboard keys to actions |
 | `omr/TypingGuard.h` | keeps keys typed into a text field of the menu from other mods |

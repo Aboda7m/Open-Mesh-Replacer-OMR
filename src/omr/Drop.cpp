@@ -57,6 +57,15 @@ namespace OMR::Drop
 			std::string               file;     // its armour definition ("" none)
 			RE::FormID                who = 0;  // whose it is
 			RE::NiPoint3              lo, hi;
+			// 0.5.6: carried by both hands (CarryTo)
+			bool                      carried = false;
+			bool                      flip    = false;  // it lies the other way round (half a turn), so that it need not turn round on the way
+			RE::NiTransform           taken, goal;      // world: its root at the take, and in the basket
+			RE::NiPoint3              worn, packed;     // pile space: its middle as it was worn, and folded
+			// taken out of the basket again (Grab, FetchTo)
+			int                       grab  = 0;
+			bool                      moved = false;    // FetchTo was called since the last Update
+			RE::NiPoint3              offset;           // from between the hands to its middle, at the grab
 		};
 
 		std::vector<Item> s_items;
@@ -403,6 +412,75 @@ namespace OMR::Drop
 			return std::format("{} vertices{}", vertices, guessed ? std::format(", {} shape(s) or model(s) by their bounds", guessed) : std::string());
 		}
 
+		// The root of a piece in the basket's space, from what BasketFit found for it
+		RE::NiTransform InBasket(const Item& a_item, const BasketFit::Placed& a_at)
+		{
+			const auto      turn   = AxisAngle({ 0, 0, 1 }, (a_at.turned ? 3.14159265f / 2 : 0.0f) + (a_item.flip ? 3.14159265f : 0.0f));
+			const auto      middle = Mul(turn, { (a_item.lo.x + a_item.hi.x) / 2, (a_item.lo.y + a_item.hi.y) / 2, 0.0f });
+			RE::NiTransform in;
+			in.rotate    = turn * LayOf(a_item);
+			in.scale     = a_at.scale;
+			in.translate = { a_at.x - a_at.scale * middle.x, a_at.y - a_at.scale * middle.y, a_at.z - a_at.scale * a_item.lo.z };
+			return in;
+		}
+
+		BasketFit::Piece PieceOf(const Item& a_item, RE::TESObjectREFR* a_basket)
+		{
+			auto* form = a_item.who ? RE::TESForm::LookupByID(a_item.who) : nullptr;
+			return { a_item.part, a_item.hi.x - a_item.lo.x, a_item.hi.y - a_item.lo.y, a_item.hi.z - a_item.lo.z,
+				s_size ? s_size(a_item.file, a_basket, form ? form->As<RE::Actor>() : nullptr) : 1.0f };
+		}
+
+		// The middle of a piece as it was worn (pile space): of the box around its vertices, else of its bones
+		RE::NiPoint3 WornMiddle(const Item& a_item)
+		{
+			RE::NiPoint3 lo{ 1.0e9f, 1.0e9f, 1.0e9f }, hi{ -1.0e9f, -1.0e9f, -1.0e9f };
+			const auto   add = [&](float x, float y, float z) {
+				lo = { (std::min)(lo.x, x), (std::min)(lo.y, y), (std::min)(lo.z, z) };
+				hi = { (std::max)(hi.x, x), (std::max)(hi.y, y), (std::max)(hi.z, z) };
+			};
+			for (const auto& sk : a_item.skins) {
+				Overlap::RawShape raw;
+				Overlap::Mesh     mesh;
+				Underlayer::ReadShape(sk.copy.get(), raw);
+				if (raw.unread.empty() && raw.bones.size() == sk.nodes.size()) {
+					for (std::size_t i = 0; i < sk.nodes.size(); ++i) {
+						const auto      bone = std::ranges::find_if(a_item.bones, [&](const Bone& b) { return b.node.get() == sk.nodes[i]; });
+						RE::NiTransform t;
+						if (bone != a_item.bones.end()) {
+							t = bone->rest;
+						}
+						for (std::size_t r = 0; r < 3; ++r) {
+							for (std::size_t c = 0; c < 3; ++c) {
+								raw.bones[i].world.r[r][c] = t.rotate.entry[r][c];
+							}
+						}
+						raw.bones[i].world.t = { t.translate.x, t.translate.y, t.translate.z };
+						raw.bones[i].world.s = t.scale;
+					}
+					Overlap::Decode(raw, Overlap::XfD{}, mesh);
+				}
+				if (mesh.usable) {
+					const std::size_t step = mesh.p.size() / 2000 + 1;
+					for (std::size_t i = 0; i < mesh.p.size(); i += step) {
+						add(static_cast<float>(mesh.p[i].x), static_cast<float>(mesh.p[i].y), static_cast<float>(mesh.p[i].z));
+					}
+				}
+			}
+			if (lo.x > hi.x) {  // not readable, or a ground model
+				for (const auto& b : a_item.bones) {
+					add(b.rest.translate.x, b.rest.translate.y, b.rest.translate.z);
+				}
+			}
+			return lo.x > hi.x ? RE::NiPoint3{} : RE::NiPoint3{ (lo.x + hi.x) / 2, (lo.y + hi.y) / 2, (lo.z + hi.z) / 2 };
+		}
+
+		// Pile space: the middle of it as it lies folded
+		RE::NiPoint3 PackedMiddle(const Item& a_item)
+		{
+			return Mul(Transpose(LayOf(a_item)), { (a_item.lo.x + a_item.hi.x) / 2, (a_item.lo.y + a_item.hi.y) / 2, (a_item.lo.z + a_item.hi.z) / 2 });
+		}
+
 		// Everything in one basket finds its size and place again; what has to move goes there smoothly.
 		void ArrangeBasket(RE::TESObjectREFR* a_basket, RE::NiNode* a_cell3D)
 		{
@@ -417,28 +495,14 @@ namespace OMR::Drop
 				if (!item.basket || item.basket != handle || !item.root) {
 					continue;
 				}
-				auto* form = item.who ? RE::TESForm::LookupByID(item.who) : nullptr;
 				items.push_back(&item);
-				pieces.push_back({ item.part, item.hi.x - item.lo.x, item.hi.y - item.lo.y, item.hi.z - item.lo.z,
-					s_size ? s_size(item.file, a_basket, form ? form->As<RE::Actor>() : nullptr) : 1.0f });
+				pieces.push_back(PieceOf(item, a_basket));
 			}
 			const auto placed = BasketFit::Arrange(pieces, basket3D->world.scale);
 			const auto toCell = a_cell3D->world.Invert();
 			for (std::size_t i = 0; i < items.size(); ++i) {
-				auto&         item = *items[i];
-				const auto&   at   = placed[i];
-				RE::NiMatrix3 turn;
-				float         cx = (item.lo.x + item.hi.x) / 2, cy = (item.lo.y + item.hi.y) / 2;
-				if (at.turned) {
-					turn          = AxisAngle({ 0, 0, 1 }, 3.14159265f / 2);  // (x, y) -> (-y, x)
-					const float x = -cy;
-					cy            = cx;
-					cx            = x;
-				}
-				RE::NiTransform in;
-				in.rotate        = turn * LayOf(item);
-				in.scale         = at.scale;
-				in.translate     = { at.x - at.scale * cx, at.y - at.scale * cy, at.z - at.scale * item.lo.z };
+				auto&      item = *items[i];
+				const auto in   = InBasket(item, placed[i]);
 				const bool fresh = item.folding && item.foldT <= 0.0f;
 				const bool moves = fresh || in.translate.GetDistance(item.inBasket.translate) > 0.05f || std::abs(in.scale - item.inBasket.scale) > 0.001f;
 				item.inBasket    = in;
@@ -668,7 +732,7 @@ namespace OMR::Drop
 		}
 		auto&      item     = *it;
 		const auto start    = std::chrono::steady_clock::now();
-		const auto how      = Measure(item);
+		const auto how      = item.carried ? std::string("carried") : Measure(item);
 		const auto worldNow = item.root->world;
 		item.hand.reset();
 		if (item.root->parent) {
@@ -678,8 +742,11 @@ namespace OMR::Drop
 		item.root->local = cell3D->world.Invert() * worldNow;
 		cell3D->AttachChild(item.root.get());
 		item.cell3D  = cell3D;
-		item.folding = true;
-		item.foldT   = 0.0f;
+		if (!item.carried) {  // (what was carried is folded already, or nearly: CarryTo left foldT where it was)
+			item.folding = true;
+			item.foldT   = 0.0f;
+		}
+		item.carried = false;
 		ArrangeBasket(a_basket, cell3D);
 		if (a_atOnce) {
 			item.t = item.foldT = kFall;
@@ -696,6 +763,170 @@ namespace OMR::Drop
 			item.part, a_basket->GetFormID(), item.hi.x - item.lo.x, item.hi.y - item.lo.y, item.hi.z - item.lo.z, how,
 			std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count(), item.inBasket.scale * basket3D->world.scale * 100.0f, pile,
 			basket3D->world.scale);
+	}
+
+	bool PlanCarry(int a_id, RE::TESObjectREFR* a_basket, const RE::NiPoint3& a_across, CarryPlan& a_out)
+	{
+		const auto it       = std::ranges::find_if(s_items, [&](const Item& i) { return i.id == a_id; });
+		auto*      basket3D = a_basket ? a_basket->Get3D() : nullptr;
+		if (it == s_items.end() || !it->root || !basket3D) {
+			return false;
+		}
+		auto& item = *it;
+		Measure(item);
+		// where it will lie once it is in there: what lies there already does not move before that
+		const auto                    handle = a_basket->GetHandle();
+		std::vector<BasketFit::Piece> pieces;
+		std::size_t                   mine = 0;
+		for (const auto& other : s_items) {
+			if (&other == &item) {
+				mine = pieces.size();
+				pieces.push_back(PieceOf(other, a_basket));
+			} else if (other.basket && other.basket == handle && other.root) {
+				pieces.push_back(PieceOf(other, a_basket));
+			}
+		}
+		const auto at = BasketFit::Arrange(pieces, basket3D->world.scale)[mine];
+		// of its two ways to lie there, the one that is nearer to how it is held
+		item.flip = false;
+		{
+			const auto held  = item.root->world.rotate;  // the actor's own turn at the take
+			const auto there = basket3D->world.rotate * AxisAngle({ 0, 0, 1 }, at.turned ? 3.14159265f / 2 : 0.0f);
+			const auto a = Mul(held, { 0.0f, 1.0f, 0.0f }), b = Mul(there, { 0.0f, 1.0f, 0.0f });
+			item.flip = a.x * b.x + a.y * b.y < 0.0f;
+		}
+		item.goal    = basket3D->world * InBasket(item, at);
+		item.taken   = item.root->world;
+		item.carried = true;
+		item.hand.reset();
+		item.packed  = PackedMiddle(item);
+		item.worn    = WornMiddle(item);
+		a_out.middle = item.goal * item.packed;
+		const auto  side  = Mul(basket3D->world.rotate * AxisAngle({ 0, 0, 1 }, at.turned ? 3.14159265f / 2 : 0.0f), { 1.0f, 0.0f, 0.0f });
+		const bool  along = std::fabs(side.x * a_across.x + side.y * a_across.y) > 0.7f;
+		a_out.width       = (along ? item.hi.x - item.lo.x : item.hi.y - item.lo.y) * item.goal.scale;
+		return true;
+	}
+
+	void CarryTo(int a_id, const RE::NiPoint3& a_middle, const RE::NiPoint3& a_forward, float a_along, float a_age)
+	{
+		const auto it = std::ranges::find_if(s_items, [&](const Item& i) { return i.id == a_id; });
+		if (it == s_items.end() || !it->carried || !it->root || !it->cell3D || it->root->parent != it->cell3D) {
+			return;
+		}
+		auto&           item = *it;
+		RE::NiTransform held;
+		held.rotate    = AxisAngle({ 0, 0, 1 }, -std::atan2(a_forward.x, a_forward.y)) * LayOf(item);
+		held           = Lerp(held, item.goal, a_along);
+		// the fold, on DropInto's clock: what is left of it at the end goes on there
+		item.foldT    = kFall * a_age / 0.6f;
+		const float f = Smooth(item.foldT / kFall);
+		// Its middle goes from where it was worn into the hands. It is the middle that is moved, not the root: folding takes the piece far from where it was
+		// worn, and turned about the root (the actor's feet) it would swing round behind the back.
+		const float u  = Smooth(a_age / 0.45f);
+		held.translate = {};
+		held           = Lerp(item.taken, held, u);
+		held.scale     = item.taken.scale + (item.goal.scale - item.taken.scale) * f;
+		held.translate = {};
+		const RE::NiPoint3 middle{ item.worn.x + (item.packed.x - item.worn.x) * f, item.worn.y + (item.packed.y - item.worn.y) * f, item.worn.z + (item.packed.z - item.worn.z) * f };
+		const auto         start = item.taken * item.worn;
+		const RE::NiPoint3 at{ start.x + (a_middle.x - start.x) * u, start.y + (a_middle.y - start.y) * u, start.z + (a_middle.z - start.z) * u };
+		held.translate    = at - held * middle;
+		item.root->local  = item.cell3D->world.Invert() * held;
+		for (auto& b : item.bones) {
+			b.node->local = Lerp(b.rest, b.folded, f);
+		}
+		item.folding = f < 1.0f;
+		UpdateNode(item.root.get());
+	}
+
+	bool InBasketOf(RE::TESObjectREFR* a_basket, RE::FormID a_who, const std::string& a_part)
+	{
+		const auto handle = a_basket ? a_basket->GetHandle() : RE::ObjectRefHandle{};
+		return a_basket && std::ranges::any_of(s_items, [&](const Item& i) { return i.basket && i.basket == handle && i.who == a_who && i.part == a_part && i.root; });
+	}
+
+	bool PlanFetch(RE::TESObjectREFR* a_basket, RE::FormID a_who, const std::string& a_part, const RE::NiPoint3& a_across, CarryPlan& a_out)
+	{
+		const auto handle = a_basket ? a_basket->GetHandle() : RE::ObjectRefHandle{};
+		int        count  = 0;
+		a_out             = {};
+		for (const auto& item : s_items) {
+			if (!a_basket || !item.basket || item.basket != handle || item.who != a_who || item.part != a_part || !item.root) {
+				continue;
+			}
+			const auto& world  = item.root->world;
+			const auto  middle = world * PackedMiddle(item);
+			const auto  side   = Mul(world.rotate * Transpose(LayOf(item)), { 1.0f, 0.0f, 0.0f });  // the way its width lies
+			const bool  along  = std::fabs(side.x * a_across.x + side.y * a_across.y) > 0.7f;
+			a_out.middle       = a_out.middle + middle;
+			a_out.width        = (std::max)(a_out.width, (along ? item.hi.x - item.lo.x : item.hi.y - item.lo.y) * world.scale);
+			++count;
+		}
+		if (count == 0) {
+			return false;
+		}
+		a_out.middle = a_out.middle / static_cast<float>(count);
+		return true;
+	}
+
+	int Grab(RE::TESObjectREFR* a_basket, RE::FormID a_who, const std::string& a_part, const RE::NiPoint3& a_hands)
+	{
+		static int next   = 0;
+		const auto handle = a_basket ? a_basket->GetHandle() : RE::ObjectRefHandle{};
+		int        grab   = 0;
+		for (auto& item : s_items) {
+			if (!a_basket || !item.basket || item.basket != handle || item.who != a_who || item.part != a_part || !item.root) {
+				continue;
+			}
+			grab         = grab ? grab : ++next;
+			item.grab    = grab;
+			item.moved   = true;
+			item.basket  = {};  // not in the pile any more
+			item.falling = item.folding = false;
+			item.taken   = item.root->world;
+			item.packed  = PackedMiddle(item);
+			item.worn    = WornMiddle(item);
+			item.offset  = item.taken * item.packed - a_hands;
+			s_rearrange  = true;
+			logger::info("[Drop] '{}' is taken out of basket {:08X}: {}", item.part, a_basket->GetFormID(), item.skins.empty() ? "a ground model" : "unfolds on the way");
+		}
+		return grab;
+	}
+
+	void FetchTo(int a_grab, const FetchStep& a_step)
+	{
+		for (auto& item : s_items) {
+			if (!a_grab || item.grab != a_grab || !item.root || !item.cell3D || item.root->parent != item.cell3D) {
+				continue;
+			}
+			item.moved         = true;
+			const bool      cloth = !item.skins.empty();  // (a ground model is stiff: it only goes along)
+			const float     u     = Smooth(a_step.age / 0.4f);
+			const float     v     = 1.0f - Smooth(a_step.left / 0.5f);
+			RE::NiTransform held;
+			held.rotate = AxisAngle({ 0, 0, 1 }, -std::atan2(a_step.forward.x, a_step.forward.y)) * LayOf(item);
+			held        = Lerp(item.taken, held, u);
+			held.scale  = item.taken.scale;
+			RE::NiPoint3 middle = item.packed;
+			if (cloth) {
+				held.translate       = {};
+				RE::NiTransform worn = a_step.actor;
+				worn.translate       = {};
+				held                 = Lerp(held, worn, v);
+				middle               = item.packed + (item.worn - item.packed) * v;
+				for (auto& b : item.bones) {
+					b.node->local = Lerp(b.folded, b.rest, v);
+				}
+			}
+			const auto goal   = cloth ? a_step.actor * item.worn : a_step.spot;
+			const auto along  = a_step.hands + item.offset * (1.0f - Smooth(a_step.age / 0.35f));
+			const auto at     = along + (goal - along) * v;
+			held.translate    = {};
+			held.translate    = at - held * middle;
+			item.root->local  = item.cell3D->world.Invert() * held;
+			UpdateNode(item.root.get());
+		}
 	}
 
 	bool Where(const std::string& a_key, RE::NiPoint3& a_out)
@@ -780,6 +1011,9 @@ namespace OMR::Drop
 				item.repointLogged = true;
 				logger::warn("[Drop] '{}': {} bone slot(s) of the frozen copy were pointed elsewhere by something else; put back "
 							 "(logged once per drop)", item.part, repointed);
+			}
+			if (item.grab) {  // out of the basket, in the hands of someone getting dressed (FetchTo)
+				item.root->SetAppCulled(!std::exchange(item.moved, false));
 			}
 			if (item.hand) {  // held: follow the hand
 				item.root->local = cell3D->world.Invert() * (item.hand->world * item.handOffset);

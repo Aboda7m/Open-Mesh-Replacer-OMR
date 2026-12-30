@@ -1,7 +1,7 @@
 # NPCs: definitions, rule files, managing by hand
 
 How OMR acts on everyone but the player. The basics are in the [user guide](user-guide.md#underlayers-and-npcs-044--045).
-Last checked against version 0.5.5.
+Last checked against version 0.5.7.
 
 What the player has and NPCs do not: fades (the material of an armour may be shared by everyone who wears it, so an NPC's
 piece switches while the portal is open), texture sets, physics files and bone poses of a component, the entries of
@@ -160,6 +160,11 @@ config the armour's own `"basket"` profile decides, on the NPC (`Actors.cpp`, `P
 `GetUndressMode`, `AssignBasket`, `GetAssignedBasket`, `GetBasketOccupant`. Mod events `OMR_UndressStart`,
 `OMR_Undressed`, `OMR_RedressStart`, `OMR_Redressed`, `OMR_BasketAssigned`, `OMR_BasketBusy`: `sender` = the actor,
 `strArg` = the basket's form id as 8 hex digits, `numArg` = 0 visual / 1 real: what was done, not what was asked for (only `OMR_UndressStart` says what is planned).
+
+### Laid into the basket by hand (0.5.6)
+
+An NPC with a basket comes up to it first (`Carry::Come`, from `StepHost::Begin` in `Actors.cpp`), then carries each piece there and lays it down (`Carry::Begin`, `LetGo`). Where that is
+not possible, the piece flies as before. Not with `[Actors] bActorAnimations = 0`. What it needs: [user guide](user-guide.md#by-hand-056).
 
 ### Real undressing (0.5.4)
 

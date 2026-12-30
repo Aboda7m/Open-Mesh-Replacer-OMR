@@ -3,6 +3,34 @@
 Releases are on [Nexus Mods](https://www.nexusmods.com/skyrimspecialedition/mods/203962). Parts that are not in this repository are mentioned too: the add-on for SKSE
 Menu Framework, the installer, the undress animations and omrconvert.
 
+## 0.5.7
+
+- New: your armour shows how worn it is. Metal loses its shine, rusts, gets scratches and dents. Leather dries out, scuffs and cracks. Cloth fades, stains and tears. There are four stages: Used, Worn, Damaged and Ruined. Repaired, it is clean again.
+- OMR only shows wear, another mod decides it. Equipment Durability System NG works out of the box: get hit and your armour looks it. Without such a mod your armour stays clean. OMR changes no stats.
+- It is worked out in the game from each armour's own textures. No patches, no extra textures, and any armour works. Each time an armour wears out it looks different.
+- Tears are real openings: you see the skin or the layer below. The chest and hips stay covered unless you switch that off. In first person, and where nothing lies behind, tears are painted.
+- Prefer no see-through? Let tears be painted instead, in a colour of your own. You pick it in the menu and see it change on your character.
+- New: a simple look for slower systems. Only the colour changes: the more worn, the closer to rust, dust or a colour you choose.
+- New: modded armour that cannot be improved at the workbench gets a recipe for it, because Equipment Durability System NG only wears out what has one. This also lets you repair it. It is done in memory at each start; no plugin is changed. For clothes too, or not at all: Wear page (restart).
+- New page "Wear" in both menus, with all of this. The small "dev" button opens a test panel to try the stages.
+- For now this is for you only, not for followers and NPCs.
+- Good to know: after loading a save, the rust and tears can sit in other places than before. The first time you wear an outfit it takes some seconds until its tears open; after that it is remembered (OpenMeshReplacer/Cache, safe to delete).
+- For armour authors: a small file in OpenMeshReplacer/Wear can name a part's material, a colour it moves towards as it wears, the colour of its tears, or no tears. No definition needed. Guide, "Wear".
+- For modders: other mods can send how worn an armour is, by SKSE plugin (OMR_API.h: SetArmorWear, SetArmorWearStage), by the script OMR, or by a mod event (OMR_SetWear, OMR_SetWearStage).
+- Add-on for SKSE Menu Framework 1.0.7: the Wear page. Older versions still work, without it.
+
+## 0.5.6
+
+- New: clothes are laid into the basket by hand. Both hands carry each piece to the basket, fold it on the way, bend down and put it on the pile. Before, it flew there. For you and for NPCs.
+- New: getting dressed works the same way back. The hands take each piece out of the basket, it unfolds on the way, and is put on. Before, it just disappeared from the basket.
+- It is worked out live, so the hands go to where your basket really stands. It works together with the undress animations, and also without them.
+- New: undressing and dressing animations without Pandora. OMR can now work out the same motions in the game. New setting "Which animations" ([Definitions] iUndressMotion): Automatic (the premade ones if Pandora has them, else procedural), Premade, or Procedural.
+- Too far from the basket, or too close? You take a few steps to it first, if nothing is in the way. Much farther away, in first person, with a weapon drawn or in a fight, pieces fly into the basket as before.
+- Better pile: a new piece lies on top, and clothes keep more of their size. Boots and gloves no longer end up on top of a tower.
+- Works on Skyrim 1.6.1170 and 1.7.99 or later. On other versions pieces fly as before.
+- New setting: "Put clothes in and take them out by hand" ([BasketSpike] bBasketCarry). Turning it on needs a restart.
+- Add-on for SKSE Menu Framework 1.0.5: the same new settings. Older versions still work, without them.
+
 ## 0.5.5
 
 - New: undress for real and keep the pieces you like. Pieces marked "Stays on" (a lace layer, for example) no longer hold the whole armour: the item is really unequipped, and those pieces stay visible until you or the NPC get dressed again. For you and for NPCs, in any basket set to "Really".

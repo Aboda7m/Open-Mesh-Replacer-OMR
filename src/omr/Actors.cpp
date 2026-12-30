@@ -7,6 +7,7 @@
 #include "omr/Claims.h"
 #include "omr/Compat.h"
 #include "omr/Conditions.h"
+#include "omr/Carry.h"
 #include "omr/Definitions.h"
 #include "omr/Keeper.h"
 #include "omr/Drop.h"
@@ -947,7 +948,7 @@ namespace OMR::Actors
 			for (const auto& [key, unit] : a_tracked.track.Units()) {  // what lies in its hand, in the basket or on the floor
 				Drop::Shown(Hex(a_tracked.id) + "|" + key);
 			}
-			if (a_actor && !a_tracked.track.Steps().empty() && !a_actor->IsDead()) {
+			if (a_actor && !a_tracked.track.Steps().empty() && !a_actor->IsDead() && Carry::Stop(a_actor)) {
 				a_actor->NotifyAnimationGraph("IdleForceDefaultState");  // in the middle of a clip
 			}
 			a_tracked.track = {};
@@ -1024,6 +1025,16 @@ namespace OMR::Actors
 				if (a_step.dress) {
 					ArmorFade::DressTiming clip;
 					a_step.duration = kDressGap;
+					// 0.5.6: out of the basket by hand, as it was laid in there
+					auto* form   = tracked.redressBasket ? RE::TESForm::LookupByID(tracked.redressBasket) : nullptr;
+					auto* basket = form ? form->AsReference() : nullptr;
+					if (!tracked.redressing || !Settings::Get().actorAnimations || !OMR::Drop::InBasketOf(basket, tracked.id, a_step.part)) {
+						basket = nullptr;
+					}
+					if (basket && Carry::Come(actor, basket) == Carry::Way::kWalking) {
+						actor->StopMoving(a_delta);
+						return false;
+					}
 					if (ArmorFade::DressClipOf(a_step.part, clip)) {
 						a_step.event = clip.event;
 						a_step.take  = clip.pick;
@@ -1033,7 +1044,19 @@ namespace OMR::Actors
 					}
 					a_step.duration = a_step.animated ? clip.duration : kDressGap;
 					a_step.take     = a_step.animated ? clip.pick : 0.0f;
+					if (float worn = 0.0f; basket && Carry::Fetch(actor, basket, a_step.part, a_step.animated ? clip.pick : 0.85f, a_step.animated, worn)) {
+						a_step.take     = worn;
+						a_step.duration = (std::max)(a_step.duration, worn + 0.45f);
+					}
 				} else {
+					// 0.5.6: up to the basket first, when it is to lay its things in there by hand
+					if (const auto session = s_sessions.find(tracked.id); session != s_sessions.end() && session->second.basket && Settings::Get().actorAnimations) {
+						auto* form = RE::TESForm::LookupByID(session->second.basket);
+						if (Carry::Come(actor, form ? form->AsReference() : nullptr) == Carry::Way::kWalking) {
+							actor->StopMoving(a_delta);
+							return false;
+						}
+					}
 					const auto  found = tracked.steps.find(a_step.part);
 					const auto  step  = found != tracked.steps.end() ? found->second : Definitions::DefaultUndressStep(a_step.part);
 					a_step.event      = step.event;
@@ -1067,7 +1090,7 @@ namespace OMR::Actors
 					actor->StopMoving(a_delta);
 					return false;
 				}
-				a_step.animated = actor->NotifyAnimationGraph(a_step.event.c_str());
+				a_step.animated = Carry::Play(actor, a_step.event) != Carry::Played::kNo;
 				if (!a_step.animated && s_clipWarned.insert(a_step.event).second) {
 					logger::info("[Undress] {} {}: '{}' {}. The step goes on without it (said once).", tracked.name, Hex(tracked.id), a_step.event,
 						ArmorFade::HasEvent(actor, a_step.event) == 0 ? "is not in its behavior: Pandora has not been run with the OMR animations mod enabled" :
@@ -1083,7 +1106,7 @@ namespace OMR::Actors
 				}
 			}
 
-			int Take(const Timeline::Step& a_step)
+			int Take(Timeline::Step& a_step)
 			{
 				const auto& settings = Settings::Get();
 				if (a_step.basket ? a_step.place < 0 : (!a_step.animated || !settings.undressDrops)) {
@@ -1134,7 +1157,15 @@ namespace OMR::Actors
 						}
 					}
 				}
-				return request.freeze.empty() && request.models.empty() ? -1 : OMR::Drop::Take(actor, request);
+				const int id = request.freeze.empty() && request.models.empty() ? -1 : OMR::Drop::Take(actor, request);
+				if (auto* form = id >= 0 && a_step.basket ? RE::TESForm::LookupByID(a_step.basket) : nullptr) {
+					float let = 0.0f, next = 0.0f;
+					if (Carry::Begin(actor, id, form->AsReference(), a_step.part, let, next)) {
+						a_step.drop     = a_step.t + let;
+						a_step.duration = (std::max)(a_step.duration, a_step.t + next);
+					}
+				}
+				return id;
 			}
 
 			void Drop(const Timeline::Step& a_step)
@@ -1143,13 +1174,19 @@ namespace OMR::Actors
 				auto* basket = form ? form->AsReference() : nullptr;
 				if (basket) {
 					OMR::Drop::DropInto(actor, a_step.dropId, basket);
+					Carry::LetGo(actor);
 				} else {
 					OMR::Drop::Drop(actor, a_step.dropId);
 				}
 			}
 
 			void Shown(const std::string& a_key) { OMR::Drop::Shown(DropKey(tracked, a_key)); }
-			void Idle() { actor->NotifyAnimationGraph("IdleForceDefaultState"); }  // a play-once FNIS clip holds its last state
+			void Idle()
+			{
+				if (Carry::EndPremade(actor)) {  // a play-once FNIS clip holds its last state
+					actor->NotifyAnimationGraph("IdleForceDefaultState");
+				}
+			}
 		};
 
 		// ── the executor: claims -> wanted -> applied (visual) ──────────────────────────────────────────────────
@@ -1308,7 +1345,7 @@ namespace OMR::Actors
 			}
 			static const std::vector<std::string> kOrder{ "head", "hands", "feet", "top", "bottom" };
 			const auto outcome = a_tracked.track.Apply(wants, a_seconds, a_instant, undressBy && !undressBy->undress.order.empty() ? undressBy->undress.order : kOrder);
-			if (outcome.stop) {
+			if (outcome.stop && Carry::Stop(a_actor)) {
 				a_actor->NotifyAnimationGraph("IdleForceDefaultState");
 			}
 			for (const auto& key : outcome.gone) {
@@ -1671,6 +1708,7 @@ namespace OMR::Actors
 				tracked->second.quick = !a_play;
 				tracked->second.places.clear();
 				if (actor) {  // OMR_Redressed: when the last step has ended
+					Carry::Anew(actor);
 					tracked->second.redressing    = true;
 					tracked->second.redressBasket = session.basket;
 					tracked->second.redressMode   = done;
@@ -1808,6 +1846,7 @@ namespace OMR::Actors
 				tracked->second.dirty      = true;
 				tracked->second.quick      = false;
 				tracked->second.redressing = false;
+				Carry::Anew(a_actor);
 			}
 			UpdateMirror();
 		}

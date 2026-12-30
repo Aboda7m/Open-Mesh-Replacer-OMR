@@ -76,6 +76,16 @@
 #det[data-size="dw"] .body{grid-template:minmax(0,1fr) / minmax(0,1fr) 19rem}
 #det:not([data-size="dw"]) .insp{border-left:0;border-top:1px solid #3a3b43}
 #det .foot{padding-right:1.6rem}
+/* 0.5.7: the developer's test panel, opened by a button nobody sees who does not look for it */
+#dev{grid-template:auto minmax(0,1fr) / minmax(0,1fr);--edge:1.2rem;z-index:22}
+#dev .bar{grid-template-columns:minmax(0,1fr) auto;height:2.5rem}
+#dev .bar .wc{grid-column:2}
+#dev .brand{font-size:1.02rem;letter-spacing:.14em;color:#c7a35a}
+#devBody{overflow-y:auto;overflow-x:hidden;padding:.6rem 1.2rem 1rem;min-height:0}
+#devBody .srow .l{width:6.2rem}#devBody .rng{width:11rem}
+#devTitle{cursor:move;user-select:none;-webkit-user-select:none}#devTitle button{cursor:pointer}
+#bDev{font-size:.68rem;letter-spacing:.08em;padding:0 .4rem;color:#8a8b94;opacity:.1}#bDev:hover,#bDev.on{opacity:1}
+.frame[data-size="n"] #bDev{position:absolute;left:50%;margin-left:-1.2rem;bottom:.85rem}   /* the narrow title has no room for it */
 .cap{font-family:"OMR Display",Georgia,serif;font-weight:600;font-size:.86rem;letter-spacing:.2em;text-transform:uppercase;color:#a9abb5;margin:0 0 .5rem .4rem}
 .lrule{display:flex;align-items:center;margin:.9rem 0 .6rem;color:#62636b}
 .lrule:before,.lrule:after{content:"";flex:1 1 auto;height:1px;background:#34353c}
@@ -530,10 +540,10 @@ h1.h2{font-size:1.3rem}
   <div class="bar" id="title">
     <span class="brand">Open Mesh <i>Replacer</i></span>
     <input class="in search" id="search" type="text" placeholder="Search&hellip;">
-    <span class="wc"><button class="ib" id="bZoomOut" title="Smaller (Ctrl -)">A&minus;</button><span class="zv" id="zVal">110%</span><button class="ib" id="bZoomIn" title="Larger (Ctrl +)">A+</button><button class="ib" id="bClose" title="Close (Esc)"><i class="xi"></i></button></span>
+    <span class="wc"><button id="bDev" title="Test panel (for developers)">dev</button><button class="ib" id="bZoomOut" title="Smaller (Ctrl -)">A&minus;</button><span class="zv" id="zVal">110%</span><button class="ib" id="bZoomIn" title="Larger (Ctrl +)">A+</button><button class="ib" id="bClose" title="Close (Esc)"><i class="xi"></i></button></span>
   </div>
   <div class="tabs" id="tabs">
-    <button class="tab" data-act="area" data-area="worn">Worn</button><button class="tab" data-act="area" data-area="library">Library</button><button class="tab" data-act="area" data-area="workbench">Workbench</button><button class="tab" data-act="area" data-area="body">Body</button><button class="tab" data-act="area" data-area="underlayers">Underlayers</button><button class="tab" data-act="area" data-area="actors">Actors</button><button class="tab" data-act="area" data-area="baskets">Baskets</button><button class="tab" data-act="area" data-area="settings">Settings</button>
+    <button class="tab" data-act="area" data-area="worn">Worn</button><button class="tab" data-act="area" data-area="library">Library</button><button class="tab" data-act="area" data-area="workbench">Workbench</button><button class="tab" data-act="area" data-area="body">Body</button><button class="tab" data-act="area" data-area="underlayers">Underlayers</button><button class="tab" data-act="area" data-area="actors">Actors</button><button class="tab" data-act="area" data-area="baskets">Baskets</button><button class="tab" data-act="area" data-area="wear">Wear</button><button class="tab" data-act="area" data-area="settings">Settings</button>
   </div>
   <div class="body" id="body">
     <div class="side"><div id="sideNew" class="nv"></div><div id="nav" class="wbx hidden"></div></div>
@@ -550,6 +560,14 @@ h1.h2{font-size:1.3rem}
 <div id="det" class="frame hidden">
   <div class="bar" id="detTitle"><span class="brand" id="detName"></span><span class="wc"><button class="ib" id="bDetClose" title="Hide the details: any click in the left panel brings them back"><i class="xi"></i></button></span></div>
   <div class="body" id="detBody"></div>
+  <div class="grip n" data-grip="n"></div><div class="grip s" data-grip="s"></div>
+  <div class="grip e" data-grip="e"></div><div class="grip w" data-grip="w"></div>
+  <div class="grip ne" data-grip="ne"></div><div class="grip nw" data-grip="nw"></div>
+  <div class="grip se" data-grip="se"></div><div class="grip sw" data-grip="sw"></div>
+</div>
+<div id="dev" class="frame hidden">
+  <div class="bar" id="devTitle"><span class="brand">Test panel</span><span class="wc"><button class="ib" id="bDevClose" title="Close the test panel"><i class="xi"></i></button></span></div>
+  <div id="devBody"></div>
   <div class="grip n" data-grip="n"></div><div class="grip s" data-grip="s"></div>
   <div class="grip e" data-grip="e"></div><div class="grip w" data-grip="w"></div>
   <div class="grip ne" data-grip="ne"></div><div class="grip nw" data-grip="nw"></div>
@@ -574,8 +592,9 @@ h1.h2{font-size:1.3rem}
   var G = { x: 0, y: 0, w: 0, h: 0, zoom: 110 };                                            // the one window
   var N = { x: 0, y: 0, w: 0, h: 0 }, T = { x: 0, y: 0, w: 0, h: 0 }, P = { zoom: 100, details: true };   // the two panels
   var ONE = { id: 'win', g: G, w: 40, h: 30 }, NAV = { id: 'win', g: N, w: 20, h: 24 }, DET = { id: 'det', g: T, w: 28, h: 24 };   // w, h: smallest, rem
+  var DEV = { id: 'dev', g: { x: 0, y: 0, w: 0, h: 0 }, w: 22, h: 14 }, devOpen = false;   // 0.5.7: the test panel; its place is not kept
   var two = false, shown = false;
-  function frames() { return two ? [NAV, DET] : [ONE]; }
+  function frames() { var l = two ? [NAV, DET] : [ONE]; if (devOpen) l.push(DEV); return l; }
   function vw() { return window.innerWidth || 1920; }
   function vh() { return window.innerHeight || 1080; }
   function autoOf(h) { return Math.max(0.75, Math.min(2.5, h / 1080)); }                      // 1080p = 1, 1440p = 1.33, 4K = 2
@@ -609,7 +628,7 @@ h1.h2{font-size:1.3rem}
   // m the inspector under the page, s everything under each other. The lace corners only where they cost nothing.
   function sizeClass(f) {
     var w = f.g.w / px() + .01;
-    return f === NAV ? 'n' : f === DET ? (w >= 56 ? 'dw' : w >= 38 ? 'dm' : 'dn') : w >= 74 ? 'xl' : w >= 60 ? 'l' : w >= 47 ? 'm' : 's';
+    return f === DEV ? 'dev' : f === NAV ? 'n' : f === DET ? (w >= 56 ? 'dw' : w >= 38 ? 'dm' : 'dn') : w >= 74 ? 'xl' : w >= 60 ? 'l' : w >= 47 ? 'm' : 's';
   }
   function applyPos() {
     var l = frames();
@@ -636,7 +655,18 @@ h1.h2{font-size:1.3rem}
   function showFrames() {
     $('win').className = 'frame' + (shown ? '' : ' hidden');
     $('det').className = 'frame' + (shown && two && P.details ? '' : ' hidden');
+    $('dev').className = 'frame' + (shown && devOpen ? '' : ' hidden');
+    $('bDev').className = devOpen ? 'on' : '';
     setText('bDetails', P.details ? 'Hide details' : 'Show details');
+  }
+  function setDev(on) {
+    devOpen = on;
+    if (on && !(DEV.g.w > 0)) {   // two panels: low in the middle, your character above it; one window: beside it, as far as there is room
+      var r = px(), left = two ? Math.min(N.x + N.w, T.x + T.w) : 0, right = two ? Math.max(N.x, T.x) : vw(), g = DEV.g;
+      g.w = Math.max(minW(DEV), Math.min(27 * r, right - left)); g.h = Math.min(vh() * .5, 26 * r);
+      g.x = two ? (left + right - g.w) / 2 : vw() - g.w - r; g.y = vh() - g.h - r;
+    }
+    showFrames(); applyGeom(); if (on) { last.devBody = null; toFront('dev'); render(true); }
   }
   function applyLayout() {   // moved, not built again: what is typed, picked or open stays; the scroll positions are carried over
     var ids = ['workNew', 'pane', 'insp'], at = [], i;
@@ -658,7 +688,7 @@ h1.h2{font-size:1.3rem}
     applyLayout(); render(true); saveUi();
   }
   function setDetails(on) { P.details = on; showFrames(); placePicker(); saveUi(); }
-  function toFront(id) { setStyle($('win'), 'zIndex', id === 'win' ? '21' : '20'); setStyle($('det'), 'zIndex', id === 'det' ? '21' : '20'); }
+  function toFront(id) { setStyle($('win'), 'zIndex', id === 'win' ? '21' : '20'); setStyle($('det'), 'zIndex', id === 'det' ? '21' : '20'); setStyle($('dev'), 'zIndex', id === 'dev' ? '22' : '21'); }
   // Dragging: at most one update per frame (mouse moves can come faster than frames). requestAnimationFrame where the
   // page has it, and a timer as well, whichever comes first, so the window still follows if frames are not ticked.
   var geomQueued = false, geomMoveOnly = true;
@@ -729,7 +759,7 @@ h1.h2{font-size:1.3rem}
     for (var n = 0; n < l.length; ++n) {
       var g = l[n].g, cx = g.x + g.w / 2, cy = g.y + g.h / 2, right = g.x + g.w;
       g.w *= f; g.h *= f; g.y = cy - g.h / 2;
-      g.x = !two ? cx - g.w / 2 : cx < vw() / 2 ? g.x : right - g.w;
+      g.x = !two || l[n] === DEV ? cx - g.w / 2 : cx < vw() / 2 ? g.x : right - g.w;
     }
     if (side) keepApart();
     applyGeom(); saveUi();
@@ -737,14 +767,15 @@ h1.h2{font-size:1.3rem}
 
   // drag + resize (mouse events: the pointer API every PrismaUI build has)
   var drag = null;
-  function frameOf(id) { return id === 'det' ? DET : two ? NAV : ONE; }
+  function frameOf(id) { return id === 'dev' ? DEV : id === 'det' ? DET : two ? NAV : ONE; }
   function startDrag(mode, ev, f) { drag = { f: f, mode: mode, mx: ev.clientX, my: ev.clientY, x: f.g.x, y: f.g.y, w: f.g.w, h: f.g.h }; ev.preventDefault(); }
   function dragBar(ev) {
     var t = ev.target;
     while (t && t !== this) { if (t.tagName === 'BUTTON' || t.tagName === 'INPUT') return; t = t.parentNode; }
     startDrag('move', ev, frameOf(this.parentNode.id));
   }
-  $('title').addEventListener('mousedown', dragBar); $('tabs').addEventListener('mousedown', dragBar); $('detTitle').addEventListener('mousedown', dragBar);
+  $('title').addEventListener('mousedown', dragBar); $('tabs').addEventListener('mousedown', dragBar); $('detTitle').addEventListener('mousedown', dragBar); $('devTitle').addEventListener('mousedown', dragBar);
+  $('dev').addEventListener('mousedown', function () { toFront('dev'); });
   $('win').addEventListener('mousedown', function () { toFront('win'); }); $('det').addEventListener('mousedown', function () { toFront('det'); });
   var grips = document.querySelectorAll('.grip');
   for (var gi = 0; gi < grips.length; ++gi) grips[gi].addEventListener('mousedown', function (ev) { startDrag(this.getAttribute('data-grip'), ev, frameOf(this.parentNode.id)); });
@@ -762,7 +793,7 @@ h1.h2{font-size:1.3rem}
   });
   document.addEventListener('mouseup', function () { if (drag) { drag = null; saveUi(); } });
   var seenW = vw(), seenH = vh();   // (PrismaUI 1.5 never resizes a view; should one do it, the frames keep their place)
-  window.addEventListener('resize', function () { refit(G, seenW, seenH); refit(N, seenW, seenH); refit(T, seenW, seenH); seenW = vw(); seenH = vh(); applyGeom(); });
+  window.addEventListener('resize', function () { refit(G, seenW, seenH); refit(N, seenW, seenH); refit(T, seenW, seenH); refit(DEV.g, seenW, seenH); seenW = vw(); seenH = vh(); applyGeom(); });
   // an open pick list stays inside the page it belongs to: moved left when it would end outside, opened upwards when there
   // is no room below but there is above
   function placePicker() {
@@ -1641,7 +1672,7 @@ h1.h2{font-size:1.3rem}
   var libFilter = 'all', libSel = '', libOpen = '';
   var held = false, dirty = false, last = {};
   var probed = false;
-  var AREAS = { worn: 'Worn', library: 'Library', workbench: 'Workbench', body: 'Body', underlayers: 'Underlayers', actors: 'Actors', baskets: 'Baskets', settings: 'Settings' };
+  var AREAS = { worn: 'Worn', library: 'Library', workbench: 'Workbench', body: 'Body', underlayers: 'Underlayers', actors: 'Actors', baskets: 'Baskets', wear: 'Wear', settings: 'Settings' };
   var STATUS = {
     worn: 'Auto: the rules decide. Show / Hide: always, at once, until you pick Auto again. Saved to OpenMeshReplacer/User/.',
     library: 'Every loaded definition file. Your changes are kept in OpenMeshReplacer/User/ and never alter an author\'s file.',
@@ -1650,6 +1681,7 @@ h1.h2{font-size:1.3rem}
     underlayers: 'Meshes worn under any armour. Kept in OpenMeshReplacer/Underlayers/, one file each.',
     actors: 'Armour definitions act on NPCs who wear the armour. Rule files: OpenMeshReplacer/Actors/. Managed by hand: User/Actors.json.',
     baskets: 'Anchored baskets and what each one takes off. JSON files: OpenMeshReplacer/Baskets/. Names, choices and owners are kept in the save.',
+    wear: 'How armour shows its condition. Kept in Data/SKSE/Plugins/OpenMeshReplacer.ini; every change shows at once.',
     settings: 'Values from Data/SKSE/Plugins/OpenMeshReplacer.ini, as loaded at game start.'
   };
 
@@ -1956,14 +1988,117 @@ h1.h2{font-size:1.3rem}
     return { side: s, work: w, insp: libSel ? summaryHtml(A(libSel), true) : '<div class="dim2 sm" style="padding-top:.4rem">Pick a definition to see a summary.</div>' };
   }
   var KEYS = { 0x47: 'Num7', 0x48: 'Num8', 0x49: 'Num9', 0x4B: 'Num4', 0x4C: 'Num5', 0x4D: 'Num6', 0x4F: 'Num1', 0x50: 'Num2', 0x51: 'Num3', 0x52: 'Num0' };
+  // 0.5.7: the test panel (button "dev" in the title bar): how worn each item is, by hand or over time. state.wear is omr/WearDrive's.
+  var devSeconds = 60, WEAR = ['Clean', 'Used', 'Worn', 'Damaged', 'Ruined'], WEARBY = { none: 'nobody', durability: 'the durability mod', mod: 'another mod', test: 'this panel' };
+  function devItems(item, f) { var l = (state && state.wear && state.wear.items) || []; for (var i = 0; i < l.length; ++i) if (!item || l[i].item === item) f(l[i]); }
+  function devBtn(op, item, label, value, cls, title) { return '<button class="' + (cls || 'btn') + '" data-act="wear" data-op="' + op + '" data-item="' + item + '"' + (value === undefined ? '' : ' data-value="' + value + '"') + (title ? ' title="' + esc(title) + '"' : '') + '>' + label + '</button>'; }
+  function devStages(item, now) { var h = '<span class="seg">', i; for (i = 0; i < 5; ++i) h += devBtn('stage', item, WEAR[i], i, now === i ? 'sel' : ' '); return h + '</span>'; }
+  function devHtml() {
+    var x = state && state.wear, h = '', i;
+    if (!x) return '<div class="note bad">This Open Mesh Replacer has no test tools.</div>';
+    var l = x.items || [], tested = l.some(function (a) { return a.source === 'test'; });
+    h += '<div class="sub" style="margin-bottom:.3rem">Tries out how worn armour looks. Nothing here is saved; it ends when a game is loaded. The settings are on the page <button class="lk" data-act="area" data-area="wear">Wear</button>.</div>';
+    h += '<div class="sgrp"><h2>Everything you wear</h2><div class="srow">' + devStages(0, -1) + '</div>' +
+      '<div class="srow"><span class="l">Over time</span><span class="seg">';
+    var S = [[30, '30 s'], [60, '1 min'], [180, '3 min'], [600, '10 min']];
+    for (i = 0; i < S.length; ++i) h += devBtn('speed', 0, S[i][1], S[i][0], devSeconds === S[i][0] ? 'sel' : ' ', 'From new to ruined in this time');
+    h += '</span></div><div class="srow" style="margin-top:.35rem">' + (x.growing > 0 ? devBtn('stop', 0, 'Stop the damage', undefined, 'btn pri') : devBtn('grow', 0, 'Damage over time')) +
+      devBtn('pattern', 0, 'New pattern') + (tested ? devBtn('end', 0, 'End the test', undefined, 'btn', 'What other mods say counts again') : '') +
+      devBtn('forget', 0, 'Forget what other mods sent') + '</div></div>';
+    for (i = 0; i < l.length; ++i) {
+      var a = l[i], grows = x.growing > 0 && (!x.growingItem || x.growingItem === a.item), pc = Math.round(a.wear * 100);
+      h += '<div class="sgrp"><h2>' + esc(a.name) + '</h2><p><span data-wearpc="' + a.item + '">' + pc + '%</span>, says ' + WEARBY[a.source] + (a.health !== undefined ? '; its condition in the game is ' + a.health : '') + '. Pattern ' + a.pattern + '.</p>' +
+        '<div class="srow">' + devStages(a.item, a.stage) + '</div>' +
+        '<div class="srow"><input class="rng" type="range" min="0" max="100" step="1" value="' + pc + '" data-wear="' + a.item + '"><span style="margin-left:.6rem">' +
+        (grows ? devBtn('stop', a.item, 'Stop', undefined, 'btn pri') : devBtn('grow', a.item, 'Over time')) + devBtn('pattern', a.item, 'New pattern') + '</span></div></div>';
+    }
+    if (!l.length) h += '<div class="note">You wear nothing.</div>';
+    return h;
+  }
+  function devSlide(ev) {
+    var t = ev.target, item = t && t.getAttribute && +t.getAttribute('data-wear'); if (!item) return;
+    var v = +t.value / 100, e = document.querySelector('[data-wearpc="' + item + '"]'); if (e) e.textContent = t.value + '%';
+    devItems(item, function (a) { a.wear = v; a.stage = v >= .95 ? 4 : v >= .75 ? 3 : v >= .5 ? 2 : v >= .25 ? 1 : 0; a.source = 'test'; });
+    send({ cmd: 'wearTest', op: 'set', item: item, value: v });
+  }
+  document.addEventListener('input', devSlide); document.addEventListener('change', devSlide);
+  // 0.5.7: the Wear page: what the player decides about worn armour. The colour of tears shows on the character while it is dragged (cmd "wearColour"),
+  // and is written when the mouse is let go (cmd "setting").
+  var WEARC = [['14100E', 'Near black'], ['4A2C1C', 'Dark leather'], ['8A6A48', 'Raw leather'], ['C8B070', 'Linen'], ['D8D2C4', 'Pale thread'], ['7A2018', 'Blood red'], ['2E4A6B', 'Blue'], ['3F5A35', 'Green']];
+  // one picker, for the colour that counts now: of tears, or in the simple look what armour moves towards
+  var wearKey = 'wearTearColour', wearIni = 'sWearTearColour', wearLasts = { wearTearColour: 'C8B070', wearSimpleColour: '6B5A48' }, wearTimer = null, wearNext = '';
+  function wearHex(t) { var m = /^#?([0-9a-f]{6})$/i.exec(trim(String(t))); return m ? m[1].toUpperCase() : ''; }
+  function wearColour() { var g = (state && state.settings) || {}; return wearHex(g[wearKey] || ''); }   // '': automatic
+  function wearRgb(c) { return [0, 2, 4].map(function (i) { return parseInt(c.substr(i, 2), 16); }); }
+  function wearSend(c, save) {   // at most 20 a second while dragging
+    if (state && state.settings) state.settings[wearKey] = c;
+    if (c !== 'auto') wearLasts[wearKey] = c;
+    if (save) { if (wearTimer) clearTimeout(wearTimer); wearTimer = null; send({ cmd: 'setting', key: wearIni, value: c }); return; }
+    wearNext = { cmd: 'wearColour', key: wearIni, value: c };
+    if (!wearTimer) wearTimer = setTimeout(function () { wearTimer = null; send(wearNext); }, 50);
+  }
+  function wearShow(c, from) {   // the parts of the picker follow each other without a new page
+    var v = wearRgb(c), i, e;
+    for (i = 0; i < 3; ++i) { e = document.querySelector('#workNew [data-wrgb="' + i + '"]'); if (e && e !== from) e.value = v[i]; setText('wearV' + i, v[i]); }
+    e = $('wearCode'); if (e && e !== from) e.value = '#' + c;
+    e = $('wearSwatch'); if (e) e.style.background = '#' + c;
+  }
+  function wearInput(ev, save) {
+    var t = ev.target, i = t && t.getAttribute && t.getAttribute('data-wrgb'), c = '';
+    if (!t || (i === null && t.id !== 'wearCode') || i === undefined) return;
+    if (t.id === 'wearCode') { c = wearHex(t.value); if (!c) { if (save) { $('status').textContent = 'A colour code is six digits, 0 to 9 and A to F, like #C8B070.'; t.value = '#' + (wearColour() || wearLasts[wearKey]); } return; } }
+    else { var v = wearRgb(wearColour() || wearLasts[wearKey]); v[+i] = Math.max(0, Math.min(255, Math.round(+t.value || 0))); c = v.map(function (x) { return (x < 16 ? '0' : '') + x.toString(16); }).join('').toUpperCase(); }
+    wearShow(c, t); wearSend(c, save);
+  }
+  document.addEventListener('input', function (ev) { wearInput(ev, false); }); document.addEventListener('change', function (ev) { wearInput(ev, true); });
+  function wearArea() {
+    var g = (state && state.settings) || {}, x = (state && state.wear) || null, items = (x && x.items) || [], i, simple = g.wearStyle === 1;
+    wearKey = simple ? 'wearSimpleColour' : 'wearTearColour'; wearIni = simple ? 'sWearSimpleColour' : 'sWearTearColour';
+    var c = wearColour(), own = !!c;
+    if (own) wearLasts[wearKey] = c;
+    var row = function (label, control, hint) { return '<div class="srow"><span class="l">' + label + '</span>' + control + (hint ? '<span class="h">' + hint + '</span>' : '') + '</div>'; };
+    var sw = function (key, on) { return '<button class="sw' + (on ? ' on' : '') + '" data-act="setting" data-key="' + key + '" data-value="' + (on ? '0' : '1') + '" title="' + (on ? 'On: switch off' : 'Off: switch on') + '"></button>'; };
+    var pick = function (key, now, l) { return '<span class="seg">' + l.map(function (o) { return '<button class="' + (now === o[0] ? 'sel' : '') + '" data-act="setting" data-key="' + key + '" data-value="' + o[0] + '" title="' + o[2] + '">' + o[1] + '</button>'; }).join('') + '</span>'; };
+    var s = '<div class="cap">Wear</div>', names = ['Worn armour', 'Who decides', simple ? 'Colour' : 'Tears', 'Quality'];
+    for (i = 0; i < names.length; ++i) s += '<button class="nav" data-act="sjump" data-i="' + i + '"><b>' + names[i] + '</b></button>';
+    var w = '<div class="hd"><h1>Wear</h1><span class="tag">you</span></div><div class="sub">Rust, dents, scuffs, stains and tears on your own armour, as worn as another mod says it is. OMR wears nothing out itself and changes no stats. Repaired: clean again.</div>';
+    if (g.wear === undefined) return { side: s, work: w + '<div class="note bad">This OMR version has no such settings.</div>', insp: '' };
+    w += '<div class="sgrp" id="sg0"><h2>Worn armour</h2>' + row('Show wear', sw('bWear', g.wear), g.wear ? '' : 'armour always looks new') +
+      row('Look', pick('iWearStyle', simple ? 1 : 0, [[0, 'Full', 'Rust, dents, scuffs, stains and tears'], [1, 'Simple', 'Only the colour changes: for slower systems']]), simple ? 'only the colour changes; for slower systems' : '') + '</div>';
+    w += '<div class="sgrp" id="sg1"><h2>Who decides</h2><p>Without one of these your armour stays clean.</p>' +
+      row('Equipment Durability System NG', sw('bWearDurability', g.wearDurability), x && x.durability ? (x.durability.found ? 'installed' : 'not installed') : '') +
+      (g.wearRecipes === undefined ? '' : row('Give armour a repair recipe', pick('iWearRecipes', g.wearRecipes, [[0, 'No', 'Modded armour without a recipe never wears out'], [1, 'Armour', 'Modded armour that has none'], [2, 'Clothes too', 'Modded clothes as well']]) + ' <span class="tag" style="margin-left:.5rem">restart</span>', 'that mod only wears out what the armour workbench can improve')) +
+      row('Other mods', sw('bWearMods', g.wearMods), 'mods made to work with OMR') + '</div>';
+    var colour = function (label, auto) { return row(label, '<span class="seg"><button class="' + (own ? '' : 'sel') + '" data-act="wearAuto" title="' + auto + '">Automatic</button><button class="' + (own ? 'sel' : '') + '" data-act="wearOwn" title="One colour for every armour">My colour</button></span>'); };
+    if (simple) w += '<div class="sgrp" id="sg2"><h2>Colour</h2><p>The more worn an armour is, the closer it gets to this colour. No rust, dents or tears.</p>' + colour('Moves towards', 'What the armour\'s author says; else rust for metal, dull brown for leather, dust for cloth');
+    else w += '<div class="sgrp" id="sg2"><h2>Tears</h2><p>In cloth and leather, from Worn on. Metal never tears.</p>' +
+      row('What a tear shows', pick('bWearHoles', g.wearHoles ? 1 : 0, [[1, 'See-through', 'The skin or the layer below'], [0, 'A colour', 'Nothing shows through: tears are painted']])) +
+      (g.wearHoles ? row('Keep the chest and hips covered', sw('bWearKeepCovered', g.wearKeepCovered), 'the last layer over them stays whole') : '') +
+      colour(g.wearHoles ? 'Colour of torn edges' : 'Colour of tears', 'As each material asks for: pale on dark armour, dark on light');
+    if (own) {
+      var v = wearRgb(c), l = ['Red', 'Green', 'Blue'];
+      w += '<div class="srow"><span class="l"></span><span id="wearSwatch" style="display:inline-block;width:3.4rem;height:1.9rem;border:1px solid #62636b;background:#' + c + '"></span>' +
+        '<input class="in" id="wearCode" type="text" maxlength="7" spellcheck="false" style="width:6.4rem;margin-left:.6rem" value="#' + c + '"><span class="h">colour code</span></div>';
+      for (i = 0; i < 3; ++i) w += row('<span style="padding-left:1rem">' + l[i] + '</span>', '<input class="rng" type="range" min="0" max="255" step="1" value="' + v[i] + '" data-wrgb="' + i + '"><span class="dim2 sm" id="wearV' + i + '" style="margin-left:.6rem">' + v[i] + '</span>');
+      w += '<div class="srow"><span class="l"></span>' + WEARC.map(function (o) { return '<button data-act="wearPick" data-value="' + o[0] + '" title="' + o[1] + '" style="width:1.9rem;height:1.5rem;margin-right:.35rem;border:1px solid ' + (o[0] === c ? '#f2f3f7' : '#62636b') + ';background:#' + o[0] + '"></button>'; }).join('') + '</div>';
+    }
+    if (g.wearHoles && !simple) w += '<div class="note">Where nothing may show through, a tear is painted: over the chest and hips, in first person, and in armour without a body under it.</div>';
+    w += '</div><div class="sgrp" id="sg3"><h2>Quality</h2>' + row('Size of worn textures', pick('iWearTextureSize', g.wearTextureSize, [[512, '512', 'Least video memory'], [1024, '1024', 'Usual'], [2048, '2048', 'Four times the video memory of 1024']]), 'only what is worn out uses any') + '</div>';
+    var insp = '<h1 class="h2">What you wear</h1>' + (items.length ? '' : '<div class="sub">Nothing.</div>');
+    for (i = 0; i < items.length; ++i) insp += '<div class="srow"><span class="l">' + esc(items[i].name) + '</span><span>' + WEAR[items[i].stage] + ', ' + Math.round(items[i].wear * 100) + '%</span><span class="h">' + (items[i].source === 'none' ? '' : 'says ' + (items[i].source === 'test' ? 'the test panel' : WEARBY[items[i].source])) + '</span></div>';
+    var left = items.filter(function (a) { return a.noRecipe; }).map(function (a) { return esc(a.name); });
+    if (left.length) insp += '<div class="note bad" style="margin-top:.8rem">Equipment Durability System NG never wears out ' + left.join(', ') + ': it only counts what can be improved at the armour workbench, and there is no recipe for this. See <b>Give armour a repair recipe</b>; clothes only get one with <b>Clothes too</b>.</div>';
+    insp += '<div class="note" style="margin-top:.8rem">To see a change on armour that is still clean, open the test panel (the small <b>dev</b> button) and pick a stage.</div>';
+    return { side: s, work: w, insp: insp };
+  }
   function settingsArea() {
     var g = (state && state.settings) || null, s = '<div class="cap">Settings</div>';
     var groups = [
-      // [state key, label, INI key, type (b on/off, s seconds, n number, k key code), needs a game restart]
+      // [state key, label, INI key, type (b on/off, s seconds, n number, k key code, c choice), needs a game restart, names of a choice]
       ['Switching', 'How a layer or piece changes when the rules change. Your own clicks never wait.', [['switchDelay', 'Wait before switching', 'fSwitchDelay', 's'], ['fade', 'Fade', 'bFade', 'b'], ['fadeInSeconds', 'Fade in', 'fFadeInSeconds', 's'], ['fadeOutSeconds', 'Fade out', 'fFadeOutSeconds', 's'], ['sneakDelay', 'Sneak must hold', 'fSneakDelay', 's'], ['firstPerson', 'Also in first person', 'bFirstPerson', 'b']]],
       ['Features', 'Switch a whole feature off for every armour.', [['manageHeadgear', 'Helmets and hoods (off: left to other mods)', 'bManageHeadgear', 'b'], ['transitions', 'Authors\' effects (portals)', 'bTransitions', 'b'], ['effectScale', 'Size of the portals (1 = the game\'s own)', 'fEffectScale', 'n'], ['actorAnimations', 'Portals and undress animations on NPCs', 'bActorAnimations', 'b'], ['textureSets', 'Texture sets', 'bTextureSets', 'b'], ['physics', 'Physics files', 'bEnabled', 'b', 1], ['bundles', 'Bundles', 'bBundles', 'b', 1], ['replaceArmorSkin', 'Body under hidden pieces', 'bReplaceArmorSkin', 'b']]],
-      ['Undressing', 'Piece by piece, where an author\'s file asks for it. Each armour can also be switched in Library.', [['undress', 'Automatic undress (all armours)', 'bUndress', 'b'], ['undressAnimations', 'Animations', 'bUndressAnimations', 'b'], ['undressDrops', 'Pieces in the hand and on the floor', 'bUndressDrops', 'b'], ['undressFrozenCopies', 'Folded copies without a ground model', 'bUndressFrozenCopies', 'b'], ['doorWarning', 'Door warning while undressed (Skyrim 1.6)', 'bDoorWarning', 'b', 1]]],
-      ['Basket (test)', 'The Flower Basket: sneak and activate a dropped one to anchor it. Real undressing only happens where you set a basket to "Really". For NPCs it can clash with outfit and follower mods.', [['basketSpike', 'Basket', 'bBasketSpike', 'b', 1], ['basketScale', 'Anchored basket scale', 'fBasketScale', 'n'], ['realUndress', 'Real undressing: you (off: always visual)', 'bRealUndress', 'b'], ['realUndressNpcs', 'Real undressing: NPCs (off: always visual)', 'bRealUndressNpcs', 'b'], ['realKeepPieces', 'Really: pieces you keep on stay visible without their item', 'bRealKeepPieces', 'b'], ['realBlockWear', 'What you really took off cannot be worn from the inventory', 'bRealBlockWear', 'b'], ['undressUndefined', 'Also take armour without a definition (whole items)', 'bUndressUndefined', 'b'], ['keepFiles', 'Keep list (Keep/*.json: what never comes off)', 'bKeepFiles', 'b', 1], ['keepKeywords', 'Keep list: keywords', 'bKeepKeywords', 'b', 1]]],
+      ['Undressing', 'Piece by piece, where an author\'s file asks for it. Each armour can also be switched in Library. Animations: Premade needs Pandora; Procedural is worked out in the game, without Pandora; Automatic takes the premade ones and falls back to procedural.', [['undress', 'Automatic undress (all armours)', 'bUndress', 'b'], ['undressAnimations', 'Animations', 'bUndressAnimations', 'b'], ['undressMotion', 'Which animations', 'iUndressMotion', 'c', 0, ['Automatic', 'Premade', 'Procedural']], ['undressDrops', 'Pieces in the hand and on the floor', 'bUndressDrops', 'b'], ['undressFrozenCopies', 'Folded copies without a ground model', 'bUndressFrozenCopies', 'b'], ['doorWarning', 'Door warning while undressed (Skyrim 1.6)', 'bDoorWarning', 'b', 1]]],
+      ['Basket (test)', 'The Flower Basket: sneak and activate a dropped one to anchor it. Real undressing only happens where you set a basket to "Really". For NPCs it can clash with outfit and follower mods.', [['basketSpike', 'Basket', 'bBasketSpike', 'b', 1], ['basketScale', 'Anchored basket scale', 'fBasketScale', 'n'], ['basketCarry', 'Put clothes in and take them out by hand (on: restart once)', 'bBasketCarry', 'b'], ['realUndress', 'Real undressing: you (off: always visual)', 'bRealUndress', 'b'], ['realUndressNpcs', 'Real undressing: NPCs (off: always visual)', 'bRealUndressNpcs', 'b'], ['realKeepPieces', 'Really: pieces you keep on stay visible without their item', 'bRealKeepPieces', 'b'], ['realBlockWear', 'What you really took off cannot be worn from the inventory', 'bRealBlockWear', 'b'], ['undressUndefined', 'Also take armour without a definition (whole items)', 'bUndressUndefined', 'b'], ['keepFiles', 'Keep list (Keep/*.json: what never comes off)', 'bKeepFiles', 'b', 1], ['keepKeywords', 'Keep list: keywords', 'bKeepKeywords', 'b', 1]]],
       ['Keys and files', '', [['menuKey', 'Menu key', 'iMenuKey', 'k', 1], ['layerHotkeys', 'Layer hotkeys', 'bLayerHotkeys', 'b', 1], ['resetKey', 'Hotkey reset key', 'iResetKey', 'k', 1], ['writeTemplates', 'Write templates for unknown armour', 'bWriteTemplates', 'b'], ['testHideAll', 'Test mode (no definitions)', 'bTestHideAll', 'b', 1]]]];
     for (var i = 0; i < groups.length; ++i) s += '<button class="nav" data-act="sjump" data-i="' + i + '"><b>' + groups[i][0] + '</b><small>' + groups[i][2].length + ' values</small></button>';
     var w = '<div class="hd"><h1>Settings</h1><span class="tag">global</span></div><div class="sub">These apply to every armour. An author\'s file and your choices in Worn come first where they set something.</div>';
@@ -1975,6 +2110,11 @@ h1.h2{font-size:1.3rem}
         var r = groups[i][2][j], v = g ? g[r[0]] : undefined, t;
         if (v === undefined) t = '<span class="in ro">&ndash;</span>';
         else if (r[3] === 'b') t = '<button class="sw' + (v ? ' on' : '') + '" data-act="setting" data-key="' + r[2] + '" data-value="' + (v ? '0' : '1') + '" title="' + (v ? 'On: switch off' : 'Off: switch on') + '"></button>';
+        else if (r[3] === 'c') {
+          t = '<span class="seg">';
+          for (var n = 0; n < r[5].length; ++n) t += '<button class="' + (Number(v) === n ? 'sel' : '') + '" data-act="setting" data-key="' + r[2] + '" data-value="' + n + '">' + r[5][n] + '</button>';
+          t += '</span>';
+        }
         else if (r[3] === 'k') t = '<input class="in" type="number" min="0" max="255" step="1" style="width:5.5rem" data-setting="' + r[2] + '" value="' + Number(v) + '"><span class="dim2 sm" style="margin-left:.4rem">' + (v ? (KEYS[v] || '0x' + Number(v).toString(16).toUpperCase()) : 'none') + '</span>';
         else t = '<input class="in" type="number" min="0" step="0.05" style="width:5.5rem" data-setting="' + r[2] + '" value="' + (Math.round(v * 100) / 100) + '">' + (r[3] === 's' ? '<span class="dim2 sm" style="margin-left:.4rem">s</span>' : '');
         w += '<div class="srow"><span class="l">' + esc(r[1]) + (r[4] ? ' <span class="tag">restart</span>' : '') + '</span>' + t + '<span class="h mono">' + esc(r[2]) + '</span></div>';
@@ -2679,10 +2819,12 @@ h1.h2{font-size:1.3rem}
   function render(force) {
     if (!state) return;
     if (held && !force) { dirty = true; return; }
+    if (devOpen) put('devBody', devHtml());
     if (area === 'workbench') { edRefresh(force); put('insp', wbInsp()); return; }
     if (!force && area === 'baskets' && ulTyping()) return;
+    if (!force && area === 'wear' && ulTyping() && document.activeElement.type === 'text') return;
     if (!force && area === 'underlayers' && (edPickOpen || ulTyping())) return;   // a rebuilt page would take the field or the open list away
-    var r = area === 'library' ? libraryArea() : area === 'settings' ? settingsArea() : area === 'body' ? bodyArea() : area === 'underlayers' ? underArea() : area === 'actors' ? actorsArea() : area === 'baskets' ? basketsArea() : wornArea();
+    var r = area === 'library' ? libraryArea() : area === 'settings' ? settingsArea() : area === 'body' ? bodyArea() : area === 'underlayers' ? underArea() : area === 'actors' ? actorsArea() : area === 'baskets' ? basketsArea() : area === 'wear' ? wearArea() : wornArea();
     put('sideNew', r.side); put('workNew', r.work); put('insp', r.insp);
     placePicker();
   }
@@ -2955,6 +3097,7 @@ h1.h2{font-size:1.3rem}
       send({ cmd: 'setting', key: t.getAttribute('data-key'), value: t.getAttribute('data-value') });
       var sk = t.getAttribute('data-key'); $('status').textContent = 'Writing ' + sk + '...';
     }
+    else if (act === 'wearAuto' || act === 'wearOwn' || act === 'wearPick') { wearSend(act === 'wearAuto' ? 'auto' : act === 'wearOwn' ? wearLasts[wearKey] : t.getAttribute('data-value'), true); render(true); return; }
     else if (act === 'autoUndress') {
       send({ cmd: 'autoUndress', file: file, value: t.getAttribute('data-value') });
       if ((a = A(file)) && a.autoUndress) { var av = t.getAttribute('data-value'); a.autoUndress.user = av === 'on' ? 1 : av === 'off' ? 0 : -1; a.autoUndress.on = a.autoUndress.user >= 0 ? a.autoUndress.user === 1 : a.autoUndress.author; }
@@ -3089,10 +3232,22 @@ h1.h2{font-size:1.3rem}
     }
     else if (act === 'acRelease') { send({ cmd: 'actorBasketRelease', basket: t.getAttribute('data-basket') }); $('status').textContent = 'Basket ' + t.getAttribute('data-basket') + ': it has no owner any more.'; }
     else if (act === 'ulReport') { send({ cmd: 'underReport' }); $('status').textContent = 'Writing an overlap report to OpenMeshReplacerOverlap.log...'; }
+    else if (act === 'wear') {
+      var wo = { cmd: 'wearTest', op: t.getAttribute('data-op'), item: +(t.getAttribute('data-item') || 0), value: +(t.getAttribute('data-value') || 0) };
+      if (wo.op === 'speed') { devSeconds = wo.value; if (state.wear && state.wear.growing > 0) send({ cmd: 'wearTest', op: 'grow', item: state.wear.growingItem, value: devSeconds }); }
+      else {
+        if (wo.op === 'grow') { wo.value = devSeconds; state.wear.growing = devSeconds; state.wear.growingItem = wo.item; }   // at once; the next update confirms
+        if (wo.op === 'stop') state.wear.growing = 0;
+        if (wo.op === 'stage') devItems(wo.item, function (x) { x.stage = wo.value; x.wear = [0, .25, .5, .75, 1][wo.value]; x.source = 'test'; });
+        send(wo);
+      }
+    }
     else if (act === 'sjump') { var g = $('sg' + t.getAttribute('data-i')); if (g) $('workNew').scrollTop = g.offsetTop - 8; return; }
     render(true);
   });
   $('search').addEventListener('input', function () { query = lc(trim(this.value)); render(true); });
+  $('bDev').addEventListener('click', function () { setDev(!devOpen); });
+  $('bDevClose').addEventListener('click', function () { setDev(false); });
   $('bZoomIn').addEventListener('click', function () { zoom(1); });
   $('bZoomOut').addEventListener('click', function () { zoom(-1); });
   $('bClose').addEventListener('click', function () { send({ cmd: 'close' }); });

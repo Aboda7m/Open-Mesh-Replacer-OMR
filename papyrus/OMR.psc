@@ -40,3 +40,25 @@ ObjectReference Function GetAssignedBasket(Actor akWho) native global
 
 ; The actor whose clothes are in the basket, or None (the player's own clothes are not reported here).
 Actor Function GetBasketOccupant(ObjectReference akBasket) native global
+
+; ── How worn an item looks (0.5.7). These work whatever bActors says. ────────────────────────────────────────────────
+; OMR draws rust, dents, scuffs, stains and cracks on worn armour; it does not decide when. afWear: 0.0 = as new,
+; 1.0 = ruined. aiStage: 0 clean, 1 used, 2 worn, 3 damaged, 4 ruined (from 0.25, 0.5, 0.75 and 0.95). akArmor None:
+; everything worn. aiPattern: 0 to 99, or -1: OMR picks one, and another after each repair.
+; Only the player in this version (false for others). Nothing is kept in the save: send your values again when the mod
+; event OMR_WearAsk comes (after every load).
+;
+; Without OMR.pex, and without asking whether OMR is installed, by mod event (sent from the armour; from the player:
+; everything worn; strArg: the pattern, or ""):
+;   MyCuirass.SendModEvent("OMR_SetWear", "", 0.4)
+;   MyCuirass.SendModEvent("OMR_SetWearStage", "", 3.0)
+;   MyCuirass.SendModEvent("OMR_ClearWear")
+bool Function SetArmorWear(Actor akWho, Armor akArmor, float afWear, int aiPattern = -1) native global
+bool Function SetArmorWearStage(Actor akWho, Armor akArmor, int aiStage, int aiPattern = -1) native global
+
+; Takes back what was sent for the item (None: for every item, by any mod). The durability mod's condition counts again.
+bool Function ClearArmorWear(Actor akWho, Armor akArmor) native global
+
+; What is shown now, whoever said it. -1: the item is not worn.
+float Function GetArmorWear(Actor akWho, Armor akArmor) native global
+int Function GetArmorWearStage(Actor akWho, Armor akArmor) native global

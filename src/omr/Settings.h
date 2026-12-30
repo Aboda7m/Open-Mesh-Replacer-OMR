@@ -25,6 +25,7 @@ namespace OMR
 		bool          textureSets    = true;   // bTextureSets: runtime texture set swaps ("textureSets", menu choices)
 		bool          bundles        = true;   // bBundles: "bundle" blocks merge armors into one carrier (at data load)
 		bool          undress        = true;   // bUndress: "undress" sequences
+		int           undressMotion     = 0;     // iUndressMotion (0.5.6): 0 premade, else live; 1 premade; 2 live (omr/Carry.h)
 		bool          undressAnimations = true;  // bUndressAnimations: undress steps send their animation events
 		bool          undressDrops      = true;  // bUndressDrops: animated steps leave the piece in the hand / on the floor
 		bool          undressFrozenCopies = true;  // bUndressFrozenCopies: frozen folded copies when no ground model
@@ -38,6 +39,7 @@ namespace OMR
 		// 0.4.1 the anchored basket (omr/BasketSpike.h)
 		bool  basketSpike = false;  // [BasketSpike] bBasketSpike: off = nothing hooked, baskets are vanilla
 		float basketScale = 1.5f;   // fBasketScale: scale of an anchored basket
+		bool  basketCarry = true;   // bBasketCarry (0.5.6): the hands lay each piece into the basket (omr/Carry.h); off: it flies there
 		bool  realUndress   = true;  // bRealUndress (0.5.3): a basket set to "real" also unequips what you take off (omr/Real.h); off: always visual
 		bool  realUndressNpcs = true;  // bRealUndressNpcs (0.5.4): the same for NPCs, where a basket or a script asks for it; off: always visual
 		bool  realKeepPieces = true;   // bRealKeepPieces (0.5.5): an item is unequipped although pieces a "keep" names stay on: those are worn without it; off: it stays equipped
@@ -64,6 +66,27 @@ namespace OMR
 		bool          keepFiles             = true;   // [Keep] bKeepFiles: Keep/*.json name what undressing never takes off
 		bool          keepKeywords          = true;   // [Keep] bKeepKeywords: their "keywords" lists are asked (SexLabNoStrip...)
 		bool          undressUndefined      = true;   // [Definitions] bUndressUndefined: your basket also takes worn items without a definition, as whole items
+
+		// 0.5.7 (test): worn armour, the player only (omr/WearDrive.h, omr/WearLook.h)
+		bool          wear           = true;  // [Wear] bWear: show it at all
+		bool          wearDurability = true;  // [Wear] bWearDurability: ask Equipment Durability System NG how worn each item is
+		int           wearRecipes    = 1;     // iWearRecipes: with that mod, armour without a tempering recipe gets one: 0 no, 1 armour, 2 clothes too (omr/WearRecipes)
+		bool          wearMods       = true;  // bWearMods: other mods may send how worn an item is (OMR_API.h, script OMR, mod events)
+		int           wearTextureSize = 1024;  // iWearTextureSize: pixels a side at most, 512, 1024 or 2048
+		bool          wearHoles       = true;   // bWearHoles: tears in cloth and leather are real openings where something belongs behind them
+		struct OwnColour  // "auto" (as the material or the armour's author says), or the player's own for every armour, RRGGBB
+		{
+			bool                      own = false;
+			float                     rgb[3]{ 0.784f, 0.690f, 0.439f };
+			bool                      Set(const std::string& a_text);  // false: neither, nothing changed
+			[[nodiscard]] std::string Text() const;
+		};
+		OwnColour     wearTear;          // sWearTearColour: drawn tears, torn edges
+		OwnColour     wearTowards;       // sWearSimpleColour: what the simple look moves towards
+		bool          wearSimple = false;  // iWearStyle: 1 = only a colour, for slower systems
+		bool          wearKeepCovered = true;   // bWearKeepCovered: never where the chest or the hips would come to show
+
+		OwnColour* ColourOf(const std::string& a_iniKey);  // null: not a colour of the menu's
 
 		static Settings& Get();
 		void             Load();

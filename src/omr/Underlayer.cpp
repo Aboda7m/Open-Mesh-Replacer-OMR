@@ -2009,6 +2009,13 @@ namespace OMR::Underlayer
 		CopyShape(a_geometry, nullptr, a_out);
 	}
 
+	void DrawnSkin(RE::Actor* a_actor, std::vector<RE::BSGeometry*>& a_out)
+	{
+		if (auto* skeleton = a_actor && a_actor->Is3DLoaded() ? Skeleton(a_actor) : nullptr) {
+			EachBody(a_actor, skeleton, [&](RE::BSGeometry* a_geometry) { a_out.push_back(a_geometry); });
+		}
+	}
+
 	void DefinitionsChanged()
 	{
 		// only when a definition has, or had, underlayers of its own: reading again takes every underlayer off and makes

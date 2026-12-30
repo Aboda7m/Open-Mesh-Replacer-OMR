@@ -1,6 +1,7 @@
 #include "omr/ArmorFade.h"
 #include "omr/Actors.h"
 #include "omr/BasketFit.h"
+#include "omr/Carry.h"
 #include "omr/BasketSpike.h"
 #include "omr/Bodies.h"
 #include "omr/Claims.h"
@@ -21,6 +22,9 @@
 #include "omr/Keeper.h"
 #include "omr/Textures.h"
 #include "omr/Underlayer.h"
+#include "omr/WearDrive.h"
+#include "omr/WearLook.h"
+#include "omr/WearRules.h"
 
 #include <algorithm>
 #include <cctype>
@@ -65,6 +69,7 @@ namespace OMR::ArmorFade
 			std::uint8_t                       threshold = 0;
 		};
 		std::unordered_map<RE::NiAlphaProperty*, TouchedAlpha> s_alpha;
+		bool                                                   s_wearShown = false;  // 0.5.7: worn textures may be on (omr/WearLook)
 
 		// transitions: art objects recently played (no second portal for the same art within kArtCooldown), and
 		// equip / unequip events of definition armor waiting for the next tick (events can arrive off the update)
@@ -155,6 +160,7 @@ namespace OMR::ArmorFade
 		UndressSession           s_session;
 		std::set<std::string>    s_redressed;     // put back on: shown whatever the rules say, until the cell changes
 		std::vector<RedressStep> s_redressSteps;  // still to come; the front one runs
+		RE::FormID               s_redressFrom = 0;  // the basket they come out of (0: the floor)
 		float                    s_redressClock = 0.0f;
 		float                    s_redressNext  = 0.0f;   // when the next step may start
 		float                    s_redressEnd   = 0.0f;   // when the last animated clip has ended
@@ -708,6 +714,7 @@ namespace OMR::ArmorFade
 			std::vector<std::string> keys;  // its components (s_groups keys)
 			float                    take     = 0.0f;  // clock time the hands take it (0.3.7 drops)
 			float                    drop     = 0.0f;  // clock time they let go
+			float                    end      = 0.0f;  // clock time the step is over
 			std::string              file;             // its definition
 			int                      phase    = 0;     // 0 animation due, 1 take due, 2 drop due
 			bool                     animated = false;
@@ -720,6 +727,26 @@ namespace OMR::ArmorFade
 		std::set<std::string>     s_keepSaid;             // components the keep list left on, already in the log
 		float                     s_undressClock = 0.0f;
 		float                     s_undressEnd   = 0.0f;  // when the last queued step ends (on the clock)
+		// 0.5.6: a step takes a_longer than planned: everything that comes after it waits
+		void UndressLater(float a_from, float a_longer)
+		{
+			for (auto& ev : s_undressEvents) {
+				if (ev.phase == 0 && ev.at >= a_from - 0.001f) {
+					ev.at += a_longer;
+					ev.take += a_longer;
+					ev.drop += a_longer;
+					ev.end += a_longer;
+					if (!ev.animOnly) {  // (the same components are in the step after it)
+						for (const auto& key : ev.keys) {
+							if (const auto it = s_groups.find(key); it != s_groups.end() && it->second.hold > 0.0f) {
+								it->second.hold += a_longer;
+							}
+						}
+					}
+				}
+			}
+			s_undressEnd += a_longer;
+		}
 		std::set<std::string>     s_undressWarned;        // events already reported as not playable
 		bool                      s_undressAnimated = false;  // a step's animation played: return to the idle at the end
 
@@ -1074,6 +1101,8 @@ namespace OMR::ArmorFade
 			}
 			s_redressClock = s_redressNext = s_redressEnd = 0.0f;
 			s_redressAnimated = false;
+			s_redressFrom     = a_basket;
+			Carry::Anew(RE::PlayerCharacter::GetSingleton());
 			RE::NiPoint3 pile;
 			const bool   hasPile = PileWhere(keys, pile);
 			logger::info("[Redress] putting back on {} piece(s) and {} unequipped item(s) in {} step(s): {}; pile {}", keys.size(), items.size(), s_redressSteps.size(), list,
@@ -1143,6 +1172,15 @@ namespace OMR::ArmorFade
 					if (s_redressClock < s_redressNext) {
 						break;
 					}
+					// 0.5.6: out of the basket by hand: up to it first (Carry gives up by itself when that takes too long)
+					auto* form   = s_redressFrom ? RE::TESForm::LookupByID(s_redressFrom) : nullptr;
+					auto* basket = form ? form->AsReference() : nullptr;
+					if (basket && !Drop::InBasketOf(basket, a_player->GetFormID(), step.part)) {
+						basket = nullptr;  // nothing to be seen of it in there
+					}
+					if (basket && Carry::Come(a_player, basket) == Carry::Way::kWalking) {
+						break;
+					}
 					step.started = true;
 					// still off? (something else may have shown them meanwhile: then nothing to play)
 					const bool due = !step.items.empty() || std::ranges::any_of(step.keys, [](const std::string& k) {
@@ -1157,7 +1195,7 @@ namespace OMR::ArmorFade
 					}
 					auto* camera = RE::PlayerCamera::GetSingleton();
 					if (due && clip && Settings::Get().undressAnimations && !(camera && camera->IsInFirstPerson())) {
-						if (a_player->NotifyAnimationGraph(clip->event)) {
+						if (const auto played = Carry::Play(a_player, clip->event); played != Carry::Played::kNo) {
 							step.animated     = true;
 							s_redressAnimated = true;
 						} else if (s_undressWarned.insert(clip->event).second) {
@@ -1170,6 +1208,10 @@ namespace OMR::ArmorFade
 					}
 					step.pickAt   = s_redressClock + (step.animated ? clip->pick : 0.0f);
 					s_redressNext = s_redressClock + (step.animated ? clip->duration : kRedressGap);
+					if (float worn = 0.0f; due && basket && Carry::Fetch(a_player, basket, step.part, step.animated ? clip->pick : 0.85f, step.animated, worn)) {
+						step.pickAt   = s_redressClock + worn;  // shown when it is on the body
+						s_redressNext = (std::max)(s_redressNext, step.pickAt + 0.45f);
+					}
 					if (step.animated) {
 						s_redressEnd = s_redressNext;
 					}
@@ -1220,7 +1262,9 @@ namespace OMR::ArmorFade
 			if (s_redressSteps.empty() && s_redressClock >= s_redressEnd) {
 				if (s_redressAnimated) {
 					s_redressAnimated = false;
-					a_player->NotifyAnimationGraph("IdleForceDefaultState");
+					if (Carry::EndPremade(a_player)) {
+						a_player->NotifyAnimationGraph("IdleForceDefaultState");
+					}
 				}
 				s_redressClock = s_redressNext = s_redressEnd = 0.0f;
 			}
@@ -1816,6 +1860,7 @@ namespace OMR::ArmorFade
 				g["bundles"]             = s.bundles;
 				g["undress"]             = s.undress;
 				g["undressAnimations"]   = s.undressAnimations;
+				g["undressMotion"]       = s.undressMotion;  // 0.5.6
 				g["undressDrops"]        = s.undressDrops;
 				g["undressFrozenCopies"] = s.undressFrozenCopies;
 				g["replaceArmorSkin"]    = s.replaceArmorSkin;
@@ -1831,10 +1876,21 @@ namespace OMR::ArmorFade
 				g["undressUndefined"]    = s.undressUndefined;  // after 0.5.1
 				g["keepFiles"]           = s.keepFiles;
 				g["keepKeywords"]        = s.keepKeywords;
+			g["basketCarry"]         = s.basketCarry;  // 0.5.6
 			g["realUndress"]         = s.realUndress;  // 0.5.3
 			g["realUndressNpcs"]     = s.realUndressNpcs;  // 0.5.4
 			g["realBlockWear"]       = s.realBlockWear;
 			g["realKeepPieces"]      = s.realKeepPieces;  // 0.5.5
+			g["wear"]                = s.wear;  // 0.5.7
+			g["wearDurability"]      = s.wearDurability;
+			g["wearStyle"]           = s.wearSimple ? 1 : 0;
+			g["wearTearColour"]      = s.wearTear.Text();
+			g["wearSimpleColour"]    = s.wearTowards.Text();
+			g["wearTextureSize"]     = s.wearTextureSize;
+			g["wearRecipes"]         = s.wearRecipes;
+			g["wearMods"]            = s.wearMods;
+			g["wearHoles"]           = s.wearHoles;
+			g["wearKeepCovered"]     = s.wearKeepCovered;
 				state["settings"]        = std::move(g);
 			}
 			state["hotkeys"]     = Settings::Get().layerHotkeys;
@@ -1842,6 +1898,7 @@ namespace OMR::ArmorFade
 			state["bodies"]      = BuiltInBodies(a_worn);  // 0.5.1 Body page
 			state["underlayers"] = Underlayer::MenuState();  // Underlayers page
 			state["actors"]      = Actors::MenuState();      // 0.4.5 Actors page
+			state["wear"]        = WearDrive::MenuState();   // 0.5.7: the Wear page and the test panel
 			state["real"]        = Real::MenuState();        // 0.5.3 Baskets page: what you really took off, and where it lies
 			if (s_menuEditor || std::chrono::steady_clock::now() - s_menuEditorOutside < std::chrono::seconds(3)) {
 				state["editorWorn"] = EditorWorn(a_worn);
@@ -2057,6 +2114,9 @@ namespace OMR::ArmorFade
 				if (Underlayer::MenuCommand(c, replies)) {
 					continue;  // Underlayers page ("under..." commands): logged there
 				}
+				if (WearDrive::MenuCommand(c)) {
+					continue;  // 0.5.7: the test panel; what it changes is logged where it is shown
+				}
 				if (Actors::MenuCommand(c, replies)) {
 					continue;  // 0.4.5 Actors page ("actor..." commands): queued for the player's tick
 				}
@@ -2160,14 +2220,15 @@ namespace OMR::ArmorFade
 						{ "fFadeInSeconds", 's', 0.0f, 10.0f, false }, { "fFadeOutSeconds", 's', 0.0f, 10.0f, false },
 						{ "fSneakDelay", 's', 0.0f, 5.0f, false }, { "bFirstPerson", 'b', 0, 1, false }, { "bTransitions", 'b', 0, 1, false },
 						{ "bTextureSets", 'b', 0, 1, false }, { "bEnabled", 'b', 0, 1, true }, { "bBundles", 'b', 0, 1, true },
-						{ "bReplaceArmorSkin", 'b', 0, 1, false }, { "bUndress", 'b', 0, 1, false }, { "bUndressAnimations", 'b', 0, 1, false },
+						{ "bReplaceArmorSkin", 'b', 0, 1, false }, { "bUndress", 'b', 0, 1, false }, { "bUndressAnimations", 'b', 0, 1, false }, { "iUndressMotion", 'k', 0, 2, false },
 						{ "bUndressDrops", 'b', 0, 1, false }, { "bUndressFrozenCopies", 'b', 0, 1, false }, { "bDoorWarning", 'b', 0, 1, true },
 						{ "iMenuKey", 'k', 0, 255, true }, { "bLayerHotkeys", 'b', 0, 1, true }, { "iResetKey", 'k', 0, 255, true },
 						{ "bWriteTemplates", 'b', 0, 1, false }, { "bTestHideAll", 'b', 0, 1, true }, { "bBasketSpike", 'b', 0, 1, true },
 						{ "fBasketScale", 's', 0.5f, 3.0f, false }, { "bManageHeadgear", 'b', 0, 1, false },
 						{ "fEffectScale", 's', 0.1f, 3.0f, false }, { "bActorAnimations", 'b', 0, 1, false },
 						{ "bUndressUndefined", 'b', 0, 1, false }, { "bKeepFiles", 'b', 0, 1, true }, { "bKeepKeywords", 'b', 0, 1, true },
-						{ "bRealUndress", 'b', 0, 1, false }, { "bRealUndressNpcs", 'b', 0, 1, false }, { "bRealKeepPieces", 'b', 0, 1, false }, { "bRealBlockWear", 'b', 0, 1, false } };
+						{ "bBasketCarry", 'b', 0, 1, false }, { "bRealUndress", 'b', 0, 1, false }, { "bRealUndressNpcs", 'b', 0, 1, false }, { "bRealKeepPieces", 'b', 0, 1, false }, { "bRealBlockWear", 'b', 0, 1, false },
+						{ "bWear", 'b', 0, 1, false }, { "iWearTextureSize", 'k', 512, 2048, false }, { "iWearStyle", 'k', 0, 1, false }, { "bWearDurability", 'b', 0, 1, false }, { "iWearRecipes", 'k', 0, 2, true }, { "bWearMods", 'b', 0, 1, false }, { "bWearHoles", 'b', 0, 1, false }, { "bWearKeepCovered", 'b', 0, 1, false } };
 					const auto  key   = c.value("key", std::string());
 					const Known* known = nullptr;
 					for (const auto& k : kKnown) {
@@ -2178,7 +2239,17 @@ namespace OMR::ArmorFade
 					nlohmann::json reply = nlohmann::json::object();
 					reply["type"]        = "setting";
 					reply["key"]         = key;
-					if (!known) {
+					if (const auto* now = Settings::Get().ColourOf(key)) {  // 0.5.7: "auto" or a colour code
+						auto colour = *now;
+						if (colour.Set(value)) {
+							reply["ok"]      = Settings::Get().Write(key, colour.Text());
+							reply["value"]   = colour.Text();
+							reply["restart"] = false;
+						} else {
+							reply["ok"]   = false;
+							reply["note"] = "a colour code is six digits, 0 to 9 and A to F";
+						}
+					} else if (!known) {
 						reply["ok"]   = false;
 						reply["note"] = "not a setting the menu can change";
 					} else {
@@ -2227,6 +2298,7 @@ namespace OMR::ArmorFade
 					continue;  // not logged: one per component opened
 				} else if (cmd == "reload") {
 					Definitions::Load();
+					WearRules::Load();
 					Keeper::Load();
 					s_keepSaid.clear();
 					Bodies::Load();
@@ -2873,7 +2945,12 @@ namespace OMR::ArmorFade
 					s_basketRequest   = basket->GetHandle();
 					s_basketRequested = true;
 					logger::info("[Basket] {:08X}: {} worn item(s) without a definition; they are taken as whole items (bUndressUndefined).", basket->GetFormID(), fresh.size());
+				} else if (Carry::Come(a_player, basket) == Carry::Way::kWalking) {
+					// 0.5.6: up to the basket first; planned when the player stands there
+					s_basketRequest   = basket->GetHandle();
+					s_basketRequested = true;
 				} else {
+					Carry::Anew(a_player);
 					s_basket     = {};
 					s_basket.ref = basket->GetHandle();
 					s_basket.id  = basket->GetFormID();
@@ -3073,6 +3150,28 @@ namespace OMR::ArmorFade
 			s_redressShownNow.clear();
 			s_managedOn.clear();
 			Textures::Prune();
+			std::vector<RE::TESObjectARMO*> items;
+			for (const auto& piece : worn) {
+				items.push_back(piece.armor);
+			}
+			if (WearDrive::Tick(a_player, delta, items) || s_wearShown) {  // 0.5.7: worn textures, on what is shown and not fading
+				std::vector<WearLook::Shape> shapes;
+				for (const auto& piece : worn) {
+					for (auto* geometry : piece.geometries) {
+						auto* shader = ShaderOf(geometry);
+						if (!shader || !shader->material || IsSkin(shader) || geometry->GetAppCulled() || s_alpha.contains(Compat::AlphaProperty(geometry))) {
+							continue;
+						}
+						const auto faded = s_touched.find(shader->material);
+						if (faded == s_touched.end() || shader->QMaterialAlpha() >= faded->second.original) {
+							const auto is = WearDrive::Of(piece.armor);
+							shapes.push_back({ geometry, piece.armor, settings.wear ? is.damage : 0.0f, is.pattern, piece.firstPerson });
+						}
+					}
+				}
+				s_wearShown = WearLook::Update(a_player, shapes);
+			}
+			WearLook::Tidy();
 
 			// undress: queue this tick's parts as steps after anything still queued, in the definition's part order
 			for (const auto& [definition, part] : StepOrder(undressBatch)) {
@@ -3100,6 +3199,7 @@ namespace OMR::ArmorFade
 						UndressEvent first{ at, feet.event, "feet", it->second };
 						first.file     = definition->file;
 						first.animOnly = true;
+						first.end      = at + feet.duration;
 						s_undressEvents.push_back(std::move(first));
 						s_undressEnd = at + feet.duration;
 						logger::info("[Undress] {}: step 'feet' at +{:.1f}s (the boots clip only: the outfit is one item and comes off with the top)",
@@ -3116,6 +3216,7 @@ namespace OMR::ArmorFade
 					UndressEvent ev{ start, step.event, part, it->second };
 					ev.take = start + step.take;
 					ev.drop = start + (step.drop >= step.take ? step.drop : step.take + 0.45f);
+					ev.end  = start + step.duration;
 					ev.file = definition->file;
 					for (const auto& key : it->second) {
 						if (const auto p = s_basket.placeOf.find(key); p != s_basket.placeOf.end() && s_basketCapture.contains(key)) {
@@ -3139,6 +3240,7 @@ namespace OMR::ArmorFade
 				}
 				s_basketCapture.clear();
 			}
+			Carry::Update(delta);
 			Drop::Update(a_player, delta);
 			if (!s_behaviorReported && settings.undress && settings.undressAnimations) {
 				ReportBehavior(a_player);
@@ -3231,7 +3333,7 @@ namespace OMR::ArmorFade
 						});
 						auto* camera = RE::PlayerCamera::GetSingleton();
 						if (stillDue && !it->event.empty() && settings.undressAnimations && !(camera && camera->IsInFirstPerson())) {
-							if (a_player->NotifyAnimationGraph(it->event.c_str())) {
+							if (Carry::Play(a_player, it->event) != Carry::Played::kNo) {
 								s_undressAnimated = true;
 								it->animated      = true;
 							} else {
@@ -3270,6 +3372,15 @@ namespace OMR::ArmorFade
 							continue;
 						}
 						it->phase = 2;
+						// 0.5.6: the hands carry it to the basket and lay it down
+						if (float let = 0.0f, next = 0.0f; it->place >= 0 && Carry::Begin(a_player, it->dropId, it->basket.get().get(), it->part, let, next)) {
+							it->drop = s_undressClock + let;
+							if (const float longer = s_undressClock + next - it->end; longer > 0.0f) {
+								const float from = it->end;
+								it->end += longer;
+								UndressLater(from, longer);
+							}
+						}
 					}
 					if (it->drop > s_undressClock) {
 						++it;
@@ -3278,6 +3389,7 @@ namespace OMR::ArmorFade
 					if (it->place >= 0) {
 						const auto basket = it->basket.get();
 						Drop::DropInto(a_player, it->dropId, basket.get());
+						Carry::LetGo(a_player);
 					} else {
 						Drop::Drop(a_player, it->dropId);
 					}
@@ -3288,7 +3400,9 @@ namespace OMR::ArmorFade
 					if (s_undressAnimated) {
 						// a play-once FNIS clip holds its state after it ends: back to the normal idle / movement
 						s_undressAnimated = false;
-						a_player->NotifyAnimationGraph("IdleForceDefaultState");
+						if (Carry::EndPremade(a_player)) {
+							a_player->NotifyAnimationGraph("IdleForceDefaultState");
+						}
 					}
 				}
 			}
@@ -3761,6 +3875,7 @@ namespace OMR::ArmorFade
 	void Install()
 	{
 		Definitions::Load();
+		WearRules::Load();
 		Keeper::Load();  // after 0.5.1: Keep/*.json, what undressing never takes off
 		Bodies::Load();
 		Conditions::WriteCatalogues();
@@ -3863,7 +3978,9 @@ namespace OMR::ArmorFade
 		s_hairHidden = false;
 		Physics::Reset();
 		BonePose::Reset();
+		WearLook::Reset();  // before the textures: its shapes get their own back
 		Textures::Reset();
+		Carry::Reset();
 		Drop::Reset();
 		Effects::Reset();
 		ReleaseAll();

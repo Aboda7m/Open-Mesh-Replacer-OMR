@@ -5,6 +5,7 @@
 #include "omr/PrismaKeys.h"
 #include "omr/Settings.h"
 #include "omr/TypingGuard.h"
+#include "omr/WearDrive.h"
 
 #include "OMR_API.h"
 #include "PrismaUI_API.h"
@@ -625,7 +626,12 @@ namespace OMR::Menu
 	{
 		static const ::OMR_API_V1 api{ sizeof(OMR_API_V1), OMR_API::kVersion,
 			(static_cast<std::uint32_t>(Plugin::VERSION[0]) << 16) | (static_cast<std::uint32_t>(Plugin::VERSION[1]) << 8) | static_cast<std::uint32_t>(Plugin::VERSION[2]),
-			&ApiReady, &ApiKeepAlive, &ApiStateSerial, &ApiGetState, &ApiSendCommand, &ApiNextReply };
+			&ApiReady, &ApiKeepAlive, &ApiStateSerial, &ApiGetState, &ApiSendCommand, &ApiNextReply,
+			// 0.5.7: how worn an item looks
+			[](std::uint32_t a_actor, std::uint32_t a_armor, float a_wear, std::int32_t a_pattern) { return WearDrive::Send(a_actor, a_armor, a_wear, a_pattern); },
+			[](std::uint32_t a_actor, std::uint32_t a_armor, std::int32_t a_stage, std::int32_t a_pattern) { return WearDrive::Send(a_actor, a_armor, Wear::DamageOfStage(a_stage), a_pattern); },
+			[](std::uint32_t a_actor, std::uint32_t a_armor) { return WearDrive::Clear(a_actor, a_armor); },
+			[](std::uint32_t a_actor, std::uint32_t a_armor) { return WearDrive::Get(a_actor, a_armor); } };
 		return a_version == OMR_API::kVersion ? &api : nullptr;
 	}
 

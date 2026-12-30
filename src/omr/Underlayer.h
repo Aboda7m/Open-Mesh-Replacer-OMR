@@ -68,6 +68,9 @@ namespace OMR::Underlayer
 	// says why when it could not be read. (omr/Drop measures the pieces in a basket with it.)
 	void ReadShape(RE::BSGeometry* a_geometry, Overlap::RawShape& a_out);
 
+	// 0.5.7: every skin shape that is drawn on the actor now (its own, an armour's, what SkinRestore attached). Third person.
+	void DrawnSkin(RE::Actor* a_actor, std::vector<RE::BSGeometry*>& a_out);
+
 	// The menu's Underlayers page (main thread). MenuState: the entries of Underlayers/*.json with what became of each,
 	// and the last report's line. MenuCommand: true when a_command was one of this module's ("under..."); a reply for
 	// the page is added to a_replies. underPlugins / underModel list where a mesh can come from (any plugin's armours and

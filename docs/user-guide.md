@@ -1,6 +1,6 @@
 # Open Mesh Replacer: user and author guide
 
-For players, and for armor authors who write definitions. Last checked against version 0.5.5.
+For players, and for armor authors who write definitions. Last checked against version 0.5.7.
 
 - [What it does](#what-it-does)
 - [Requirements](#requirements)
@@ -19,6 +19,7 @@ For players, and for armor authors who write definitions. Last checked against v
 - [User overrides and the PrismaUI menu](#user-overrides-and-the-prismaui-menu)
 - [Underlayers and NPCs (0.4.4 / 0.4.5)](#underlayers-and-npcs-044--045)
 - [Baskets (0.5.1)](#baskets-051)
+- [Wear (0.5.7)](#wear-057)
 - [Hotkeys](#hotkeys)
 - [INI settings](#ini-settings)
 - [Head, hands, feet and body under hidden armor](#head-hands-feet-and-body-under-hidden-armor)
@@ -890,10 +891,23 @@ others, or add them on the group's own page. What comes off is then chosen once,
 its group**; give one another choice and it does that instead, and stays in the group. A basket without a colour shows the
 group's. Take a basket out, or delete the group, and it goes on doing what it did.
 
+### By hand (0.5.6)
+
+The steps to the basket and the procedural animations are the newest part and less tested than the rest. When the hands have taken a piece off, they carry it to the basket, folding it on the way, bend down and lay it on the pile. This is worked out while it
+happens, from where the basket really stands, so it goes with the premade undress clips and also without them (no Pandora run needed for this part). For you and for NPCs.
+
+- **Where to stand:** 30 to 52 units from the middle of the basket, farther from a big one (at scale 3 about 55 to 80, by its side). Up to about 130 you (or the NPC) step up to it first, or back from it when too near, once and only if nothing solid is in the way. Farther away, or
+  with the basket on a table, the pieces fly into it as before.
+- **It also flies** in first person, with a weapon drawn, while sneaking, sitting or fighting, and on other game versions than 1.6.1170 and 1.7.99 or later.
+- Walk off or draw a weapon in the middle of it: the hands let go, and the piece still arrives.
+- **Getting dressed** is the same in reverse: up to the basket, the hands take a piece out, it unfolds on the way up and is on the body when they get there. A piece that
+  lies there as a ground model (an item without a definition, or after loading a save) does not unfold.
+- Off: **Settings > Basket > Put clothes in and take them out by hand**, or `[BasketSpike] bBasketCarry = 0`.
+
 ### How big the pieces are
 
 Worked out for you: the pieces lie folded on one pile, each as big as the width of the basket allows and never bigger than it is
-worn. The pile may stand out over the rim. When a piece comes or goes, the others make room. A basket takes twelve steps (body
+worn. The pile may stand out over the rim. Since 0.5.6 a new piece always lies on top. When a piece goes, the others settle. A basket takes twelve steps (body
 parts of one armour each).
 
 When that is not right, give a number: 1 is as it fits, 1.5 half as big again, 0.7 smaller (0.25 to 4). The first of these that
@@ -1134,6 +1148,57 @@ Scripts are told about you as about NPCs: `OMR.IsUndressed(Game.GetPlayer())`, `
 `SKSE/OpenMeshReplacer.log`: `[Actors] basket ... config '...'` and `comes off:` for NPCs, `[Basket]` for you. Script access:
 `papyrus/OMR.psc` and the `OMR_*` mod events.
 
+## Wear (0.5.7)
+
+Your armour can show how worn it is. OMR only shows it: another mod decides how worn an item is, and OMR changes no stats. For the player only, for now.
+
+| Stage | From | What it looks like |
+| --- | --- | --- |
+| Used | 25 % | less shine, first scuffs and stains |
+| Worn | 50 % | rust, dents, cracked leather, first tears |
+| Damaged | 75 % | more of all of it |
+| Ruined | 95 % | rust and tears all over |
+
+**Who decides.** [Equipment Durability System NG](https://www.nexusmods.com/skyrimspecialedition/mods/109899) needs no patch. It wears items out slowly by default (a few hundred hits for one piece); its own settings make it faster. An item improved
+above its normal condition shows nothing until it falls below it. That mod only counts what can be improved at the armour workbench, so OMR adds a recipe for modded armour that has none, in memory, when the game starts. The page Wear names what is
+still left alone.
+
+**Tears** are openings in cloth and leather where the skin or another layer lies behind. The last layer over the chest and hips stays whole, unless you switch **Keep the chest and hips covered** off. Metal, gems and buckles never tear.
+
+**Simple look**: only the colour changes. For slower systems, or when you like it better.
+
+Try it: the small **dev** button in the menu opens a test panel with the stages and damage over time. Nothing there is saved.
+
+### For armor authors
+
+A file in `Data/SKSE/Plugins/OpenMeshReplacer/Wear/`, any name ending in `.json`. No definition is needed, and every key of an entry may be left out:
+
+```json
+{
+  "armors": [ { "pluginName": "MyArmor.esp", "formID": "800" } ],
+  "wear": [
+    { "shapes": [ "skirt*", "sleeve*" ], "material": "cloth", "colour": "#6B5A48", "strength": 0.6, "tearColour": "#C8B070" },
+    { "shapes": [ "throat_*" ], "tears": false }
+  ]
+}
+```
+
+| Key | Meaning |
+| --- | --- |
+| `armors` | which armour; left out: every armour. Enchanted copies count as well |
+| `shapes` | names of shapes, `*` and `?`; left out: all. The first entry that fits counts |
+| `material` | `metal`, `leather`, `cloth` or `fur`, when OMR guesses wrong |
+| `colour`, `strength` | the colour the surface moves towards as it wears, and how far (0 to 1, 0.6 if left out). Also used by the simple look |
+| `tearColour` | threads and edges of tears |
+| `tears` | `false`: never; `true`: also where OMR would not |
+
+**Reload files** in the menu reads them again.
+
+### For other mods
+
+`SetArmorWear` (0 new to 1 ruined), `SetArmorWearStage` (0 to 4), `ClearArmorWear` and `GetArmorWear` in [src/OMR_API.h](../src/OMR_API.h) (ask `OMR_API::HasWear` first) and in the script `OMR`; or the mod events `OMR_SetWear`,
+`OMR_SetWearStage` and `OMR_ClearWear`, sent from the armour, which need neither. Nothing is kept in the save: after a load OMR sends `OMR_WearAsk`, then send your values again.
+
 ## Hotkeys
 
 OMR is automatic by default: the JSON rules alone decide, and the layer keys do nothing. Set `bLayerHotkeys = 1` in
@@ -1174,6 +1239,7 @@ lines and values are never changed.
 | `[Definitions] fEffectScale` | 0.6 | 0.5.0. Size of the transitions' art (portal). 1 = as the game made it, for a whole summoned creature |
 | `[Definitions] bUndress` | 1 | `undress` blocks take pieces off one part after another |
 | `[Definitions] bUndressAnimations` | 1 | undress steps send their animation events (0 = fade only) |
+| `[Definitions] iUndressMotion` | 0 | 0.5.6. Which undress and dress animations: 0 automatic (premade when Pandora has them, else procedural), 1 premade only, 2 procedural (worked out in the game, no Pandora; Skyrim 1.6.1170 and 1.7.99 or later). Menu: **Undressing > Which animations**. A definition's own animation event is always played as it is. If you change 1 to another value, restart once |
 | `[Definitions] bUndressDrops` | 1 | animated steps show the piece in the hand, then on the floor (visual only) |
 | `[Definitions] bUndressFrozenCopies` | 1 | pieces with no ground model drop as a frozen, folded copy (0 = no drop for them) |
 | `[Definitions] bUndressUndefined` | 1 | 0.5.2. Your basket also takes worn items without a definition, as whole items ([Armour without a definition](#armour-without-a-definition)). 0 = only armour with a definition, as up to 0.5.1 |
@@ -1193,8 +1259,19 @@ lines and values are never changed.
 | `[BasketSpike] fBasketScale` | 1.5 | test only: scale of an anchored basket (0.5 to 3.0) |
 | `[BasketSpike] bRealUndress` | 1 | 0.5.3. Baskets set to it also unequip your items ([Real undressing](#real-undressing-053)). 0 = for you always visual |
 | `[BasketSpike] bRealUndressNpcs` | 1 | 0.5.4. The same for NPCs, where a basket or a script asks for it. Read the warning there. 0 = for NPCs always visual |
+| `[BasketSpike] bBasketCarry` | 1 | 0.5.6. Both hands lay each piece into the basket ([By hand](#by-hand-056)). 0 = it flies there. Switching it on needs a restart |
 | `[BasketSpike] bRealKeepPieces` | 1 | 0.5.5. Pieces you keep on stay visible while their item is unequipped. Needs underlayers (`bUnderlayers = 1`). 0 = the item stays equipped |
 | `[BasketSpike] bRealBlockWear` | 1 | 0.5.3. What really lies in a basket cannot be worn from the inventory. 0 = wearing it takes it out |
+| `[Wear] bWear` | 1 | 0.5.7. Armour shows how worn it is ([Wear](#wear-057)). 0 = it always looks new |
+| `[Wear] iWearStyle` | 0 | 0 the full look, 1 the simple one: only the colour changes |
+| `[Wear] bWearDurability` | 1 | ask Equipment Durability System NG, when it is installed |
+| `[Wear] iWearRecipes` | 1 | with that mod: modded items that cannot be improved at the armour workbench get a recipe. 0 none, 1 armour, 2 clothes as well. After a restart |
+| `[Wear] bWearMods` | 1 | other mods may send how worn an item is |
+| `[Wear] bWearHoles` | 1 | tears are openings; 0 = they are painted |
+| `[Wear] bWearKeepCovered` | 1 | the last layer over the chest and hips never opens |
+| `[Wear] sWearTearColour` | auto | colour of painted tears and torn edges: `auto`, or a code like `C8B070` |
+| `[Wear] sWearSimpleColour` | auto | the simple look: the colour armour moves towards |
+| `[Wear] iWearTextureSize` | 1024 | how large worn textures may be: 512, 1024 or 2048 |
 | `[Keep] bKeepFiles` | 1 | 0.5.2. The files in `Keep/` name what undressing never takes off. 0 = none is read |
 | `[Keep] bKeepKeywords` | 1 | 0.5.2. Their `keywords` lists are asked. 0 = keywords are ignored, the other lists still count |
 

@@ -1,7 +1,10 @@
 #include "omr/Settings.h"
+#include "omr/wear/Filter.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <format>
 #include <fstream>
 #include <map>
 #include <set>
@@ -63,6 +66,9 @@ namespace OMR
 			"; 1 = each undress step also sends its animation event (the optional OMR animations, need a Pandora run);\n"
 			"; without them, or with 0, the steps fade only\n"
 			"bUndressAnimations = 1\n"
+			"; which motions (0.5.6). 0 = automatic: the premade animations when Pandora has them, else procedural ones; 1 = premade\n"
+			"; only; 2 = procedural: the same motions worked out in the game, no Pandora needed (Skyrim 1.6.1170, 1.7.99 and later)\n"
+			"iUndressMotion = 0\n"
 			"; 1 = when a step's animation played, the piece is held in the hand and dropped on the floor (visual only):\n"
 			"; its \"groundModel\", else the item's ground model when the step takes the whole item, else a frozen copy\n"
 			"bUndressDrops = 1\n"
@@ -101,6 +107,10 @@ namespace OMR
 			"bBasketSpike = 0\n"
 			"; scale of an anchored basket (1.0 = vanilla size; 0.5 to 3.0)\n"
 			"fBasketScale = 1.5\n"
+			"; (0.5.6) both hands carry each piece to the basket and lay it down; you (or an NPC) step up to it first if need be. Works with\n"
+			"; and without the Pandora animations. Skyrim 1.6.1170 and 1.7.99 or later, third person. 0 = pieces fly into the basket, as before\n"
+			"; (switching it on needs a restart)\n"
+			"bBasketCarry = 1\n"
 			"; (0.5.3) a basket can undress you for real (menu, Baskets: \"How they undress\"; or \"undressMode\" in a JSON): what came off\n"
 			"; completely is also unequipped, so other mods see you undressed. It stays in your inventory and off, also after leaving\n"
 			"; the cell or loading, until you get dressed from that basket. 0 = for you every basket is visual only\n"
@@ -150,7 +160,32 @@ namespace OMR
 			"bKeepFiles = 1\n"
 			"; 1 = the \"keywords\" lists of those files are asked (SexLabNoStrip and others; tag items with Keyword Item Distributor).\n"
 			"; 0 = keywords are ignored, the other lists still count\n"
-			"bKeepKeywords = 1\n";
+			"bKeepKeywords = 1\n"
+			"\n"
+			"[Wear]\n"
+			"; 0.5.7: your armour shows how worn it is. OMR wears nothing out itself, another mod does.\n"
+			"; 0 = armour always looks new, whatever another mod says\n"
+			"bWear = 1\n"
+			"; 0 = full: rust, dents, scuffs, stains, tears. 1 = simple, for slower systems: only the colour changes, and none of the\n"
+			"; settings about tears count\n"
+			"iWearStyle = 0\n"
+			"; simple: the colour armour moves towards: auto (what its author says, else by its material), or a colour code like 6B5A48\n"
+			"sWearSimpleColour = auto\n"
+			"; 1 = with Equipment Durability System NG installed: ask it, once a second, and show it. 0 = do not ask it\n"
+			"bWearDurability = 1\n"
+			"; that mod only wears out what can be improved at the armour workbench. Modded armour without such a recipe gets one when the\n"
+			"; game starts (in memory only; it can then be improved and repaired there): 0 = no, 1 = armour, 2 = clothes as well\n"
+			"iWearRecipes = 1\n"
+			"; 1 = other mods may send OMR how worn an item is (scripts, mod events, OMR_API.h). 0 = what they send is not shown\n"
+			"bWearMods = 1\n"
+			"; 1 = tears in cloth and leather are real openings: the skin or the layer below shows. 0 = they are only drawn\n"
+			"bWearHoles = 1\n"
+			"; the colour of drawn tears and of all torn edges: auto (as the material asks for), or a colour code like C8B070\n"
+			"sWearTearColour = auto\n"
+			"; 1 = never where the chest or the hips would come to show (the last layer over them stays whole). 0 = there too\n"
+			"bWearKeepCovered = 1\n"
+			"; how large the worn textures may be: 512, 1024 or 2048 (2048: four times the video memory of 1024)\n"
+			"iWearTextureSize = 1024\n";
 
 		std::string Lower(std::string a_text)
 		{
@@ -343,6 +378,33 @@ namespace OMR
 		return true;
 	}
 
+	Settings::OwnColour* Settings::ColourOf(const std::string& a_iniKey)
+	{
+		const auto key = Lower(a_iniKey);
+		return key == "sweartearcolour" ? &wearTear : key == "swearsimplecolour" ? &wearTowards : nullptr;
+	}
+
+	bool Settings::OwnColour::Set(const std::string& a_text)
+	{
+		if (Lower(a_text) == "auto" || a_text.empty()) {
+			own = false;
+			return true;
+		}
+		float colour[3]{};
+		if (!Wear::Colour(a_text, colour)) {
+			return false;
+		}
+		std::ranges::copy(colour, rgb);
+		own = true;
+		return true;
+	}
+
+	std::string Settings::OwnColour::Text() const
+	{
+		const auto part = [this](int i) { return static_cast<int>(std::lround(rgb[i] * 255.0f)); };
+		return own ? std::format("{:02X}{:02X}{:02X}", part(0), part(1), part(2)) : "auto";
+	}
+
 	Settings& Settings::Get()
 	{
 		static Settings settings;
@@ -408,10 +470,33 @@ namespace OMR
 					undress = asBool();
 				} else if (key == "bundressanimations") {
 					undressAnimations = asBool();
+				} else if (key == "iundressmotion") {
+					undressMotion = std::clamp(static_cast<int>(asFloat(0.0f)), 0, 2);
 				} else if (key == "bundressdrops") {
 					undressDrops = asBool();
 				} else if (key == "bundressfrozencopies") {
 					undressFrozenCopies = asBool();
+				} else if (key == "bwear") {
+					wear = asBool();
+				} else if (key == "iwearstyle") {
+					wearSimple = asFloat(0.0f) >= 1.0f;
+				} else if (auto* colour = ColourOf(key)) {
+					if (!colour->Set(value)) {
+						logger::warn("[Settings] {} = {}: auto, or a colour code like C8B070.", key, value);
+					}
+				} else if (key == "bweardurability") {
+					wearDurability = asBool();
+				} else if (key == "iwearrecipes") {
+					wearRecipes = std::clamp(static_cast<int>(asFloat(1.0f)), 0, 2);
+				} else if (key == "bwearmods") {
+					wearMods = asBool();
+				} else if (key == "iweartexturesize") {
+					const int size  = static_cast<int>(asFloat(1024.0f));
+					wearTextureSize = size >= 2048 ? 2048 : size >= 1024 ? 1024 : 512;
+				} else if (key == "bwearholes") {
+					wearHoles = asBool();
+				} else if (key == "bwearkeepcovered") {
+					wearKeepCovered = asBool();
 				} else if (key == "bdoorwarning") {
 					doorWarning = asBool();
 				} else if (key == "bbundles") {
@@ -460,6 +545,8 @@ namespace OMR
 					sneakDelay = (std::max)(0.0f, asFloat(sneakDelay));
 				} else if (key == "bbasketspike") {
 					basketSpike = asBool();
+				} else if (key == "bbasketcarry") {
+					basketCarry = asBool();
 				} else if (key == "brealundress") {
 					realUndress = asBool();
 				} else if (key == "brealundressnpcs") {

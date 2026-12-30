@@ -105,8 +105,9 @@ namespace OMR::BasketFit
 	constexpr float kMiddleY = -1.0f, kFloor = 2.0f, kRim = 20.0f;
 	constexpr float kInsideW = 36.0f, kInsideD = 22.0f;  // between the walls
 	constexpr float kOverW = 46.0f, kOverD = 31.0f;      // over the rim: the edges of a piece hang over
-	constexpr float kPileTop = 44.0f;                    // a pile up to here keeps its pieces' full size
-	constexpr float kSettle  = 0.55f;                    // how much of its thickness a piece adds to the pile (cloth gives)
+	constexpr float kPileTop = 32.0f;                    // a pile up to here keeps its pieces' full size
+	constexpr float kSettle  = 0.55f, kSettleMost = 0.16f;  // how much of its thickness a piece adds to the pile (cloth gives; more so the more there is)
+	constexpr float kOval    = 0.80f;                    // the basket is no box: what lies low keeps this much of the inside, away from its corners
 	constexpr float kLeast   = 0.65f;                    // a full basket shrinks its pieces to this much of what would fit, not further
 	constexpr int   kSteps   = 12;                       // pieces (undress steps) a basket takes
 	constexpr float kSizeMin = 0.25f, kSizeMax = 4.0f;
@@ -124,20 +125,16 @@ namespace OMR::BasketFit
 		float x = 0.0f, y = 0.0f, z = 0.0f;  // the middle; z: its lowest point
 	};
 
+	// 0.5.6: in the order they come (a_pieces: the first came first). A new piece lies on what is there: hands can lay it down, nothing has to go in under
+	// something else, and boots or gloves do not end up on top of a tower. Until then bottoms lay below, then tops, and the little things on top.
 	// a_basketScale: the anchored reference's scale. A piece is never made bigger than it is worn, unless "size" says so.
 	[[nodiscard]] inline std::vector<Placed> Arrange(const std::vector<Piece>& a_pieces, float a_basketScale)
 	{
-		const auto rank = [](const std::string& a_part) { return a_part == "bottom" ? 0 : a_part == "top" ? 1 : a_part == "feet" ? 3 : a_part == "hands" ? 4 : a_part == "head" ? 5 : 2; };
-		std::vector<std::size_t> order(a_pieces.size());
-		for (std::size_t i = 0; i < order.size(); ++i) {
-			order[i] = i;
-		}
-		std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) { return rank(a_pieces[a].part) < rank(a_pieces[b].part); });
-		// rows from the floor up: a garment has one to itself, small things share one, two by two
+		const auto little = [&](std::size_t a_index) { const auto& part = a_pieces[a_index].part; return part == "head" || part == "hands" || part == "feet"; };
+		// rows from the floor up: a garment has one to itself, small things that come after each other share one, two by two
 		std::vector<std::vector<std::size_t>> rows;
-		for (const auto i : order) {
-			const bool little = rank(a_pieces[i].part) >= 3;
-			if (little && !rows.empty() && rows.back().size() == 1 && rank(a_pieces[rows.back().front()].part) >= 3) {
+		for (std::size_t i = 0; i < a_pieces.size(); ++i) {
+			if (little(i) && !rows.empty() && rows.back().size() == 1 && little(rows.back().front())) {
 				rows.back().push_back(i);
 			} else {
 				rows.push_back({ i });
@@ -145,11 +142,12 @@ namespace OMR::BasketFit
 		}
 		const float worn = 1.0f / (std::max)(0.01f, a_basketScale);
 		std::vector<Placed> out(a_pieces.size());
-		const auto build = [&](float a_shrink, bool a_sizes) {  // returns where the pile ends
+		const auto build = [&](float a_shrink, float a_settle, bool a_sizes) {  // returns where the pile ends
 			float z = kFloor, top = kFloor;
 			for (const auto& row : rows) {
 				const float over = std::clamp((z - 8.0f) / (kRim - 8.0f), 0.0f, 1.0f);  // the higher, the less the walls hold it in
 				const float cw = (kInsideW + (kOverW - kInsideW) * over) / static_cast<float>(row.size()), cd = kInsideD + (kOverD - kInsideD) * over;
+				const float in = kOval + (1.0f - kOval) * over;
 				float       rise = 0.0f;
 				for (std::size_t n = 0; n < row.size(); ++n) {
 					const auto& piece = a_pieces[row[n]];
@@ -157,28 +155,27 @@ namespace OMR::BasketFit
 					const float w = (std::max)(1.0f, piece.w), d = (std::max)(1.0f, piece.d), h = (std::max)(1.0f, piece.h);
 					const float straight = (std::min)(cw / w, cd / d), across = (std::min)(cw / d, cd / w);
 					placed.turned = across > straight * 1.05f;
-					placed.scale  = (std::min)((std::max)(straight, across), worn) * a_shrink * (a_sizes ? std::clamp(piece.size, kSizeMin, kSizeMax) : 1.0f);
-					placed.x      = row.size() == 1 ? 0.0f : (n == 0 ? -0.5f : 0.5f) * cw;
+					placed.scale  = (std::min)((std::max)(straight, across) * in, worn) * a_shrink * (a_sizes ? std::clamp(piece.size, kSizeMin, kSizeMax) : 1.0f);
+					placed.x      = row.size() == 1 ? 0.0f : (n == 0 ? -0.5f : 0.5f) * cw * in * (0.86f + 0.14f * over);
 					placed.y      = kMiddleY;
 					placed.z      = z;
 					rise          = (std::max)(rise, placed.scale * h);
 				}
 				top = (std::max)(top, z + rise);
-				z += rise * kSettle;
+				z += rise * a_settle;
 			}
 			return top;
 		};
-		// how full it is, is decided without anyone's "size": a wish for bigger pieces is not taken back by shrinking them
-		float shrink = 1.0f;
-		if (build(1.0f, false) > kPileTop) {
-			float high = 1.0f;
-			shrink     = kLeast;
-			for (int i = 0; i < 12; ++i) {
-				const float middle = (shrink + high) * 0.5f;
-				(build(middle, false) > kPileTop ? high : shrink) = middle;
-			}
+		// a full basket: first the pieces sink into each other more, then they get smaller. Decided without anyone's "size": a wish for bigger pieces is not
+		// taken back by shrinking them
+		float settle = kSettle, shrink = 1.0f;
+		while (settle > kSettleMost && build(1.0f, settle, false) > kPileTop) {
+			settle = (std::max)(kSettleMost, settle - 0.02f);
 		}
-		build(shrink, true);
+		while (shrink > kLeast && build(shrink, settle, false) > kPileTop) {
+			shrink = (std::max)(kLeast, shrink - 0.02f);
+		}
+		build(shrink, settle, true);
 		return out;
 	}
 }
